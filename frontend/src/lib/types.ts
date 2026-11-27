@@ -99,7 +99,7 @@ export interface VisitCreatePayload {
   tests_required: string[];
   visit_reason: string;
   actions_taken: string;
-  handled_by?: string | null;
+  handled_by: string;
   followup_required: boolean;
 }
 

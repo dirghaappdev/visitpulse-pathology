@@ -891,7 +891,7 @@ def create_visit(payload: VisitCreate, db: Session = Depends(get_db)):
         tests_required=tests,
         visit_reason=reason,
         actions_taken=payload.actions_taken.strip(),
-        handled_by=_clean_optional(payload.handled_by),
+        handled_by=payload.handled_by.strip(),
         followup_required=needs_followup,
         followup_status="pending" if needs_followup else "not_required",
     )

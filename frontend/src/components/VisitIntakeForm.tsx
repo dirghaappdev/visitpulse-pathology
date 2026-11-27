@@ -123,6 +123,11 @@ export function VisitIntakeForm({
     setError(null);
     setSuccessVisit(null);
 
+    if (!handledBy.trim()) {
+      setError("Please select a handler (Handled By) before saving the visit.");
+      return;
+    }
+
     if (selectedTests.length === 0 && !visitReason.trim()) {
       setError("Please select at least one test required or enter visit notes.");
       return;
@@ -138,7 +143,7 @@ export function VisitIntakeForm({
         tests_required: selectedTests,
         visit_reason: visitReason,
         actions_taken: actionsTaken,
-        handled_by: handledBy || null,
+        handled_by: handledBy.trim(),
         followup_required: followupRequired,
       });
 
@@ -261,7 +266,7 @@ export function VisitIntakeForm({
           <div>
             <div className="mb-1 flex items-center justify-between">
               <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                Handled By
+                Handled By *
               </label>
               <button
                 type="button"
@@ -273,8 +278,12 @@ export function VisitIntakeForm({
               </button>
             </div>
             <select
+              required
               value={handledBy}
-              onChange={(e) => setHandledBy(e.target.value)}
+              onChange={(e) => {
+                setHandledBy(e.target.value);
+                if (error) setError(null);
+              }}
               className={inputClass}
             >
               <option value="">Select handler...</option>
@@ -284,6 +293,11 @@ export function VisitIntakeForm({
                 </option>
               ))}
             </select>
+            {activeHandlers.length === 0 && (
+              <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
+                No active handlers found. Add one in Settings → Manage Handlers first.
+              </p>
+            )}
           </div>
         </div>
 

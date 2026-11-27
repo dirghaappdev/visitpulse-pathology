@@ -58,8 +58,16 @@ class VisitBase(BaseModel):
     tests_required: list[str] = Field(default_factory=list)
     visit_reason: str = Field(default="")
     actions_taken: str = Field(..., min_length=1)
-    handled_by: str | None = Field(default=None, max_length=100)
+    handled_by: str = Field(..., min_length=1, max_length=100)
     followup_required: bool = True
+
+    @field_validator("handled_by")
+    @classmethod
+    def require_non_empty_intake_handler(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Handler selection (Handled By) is required before saving a visit.")
+        return cleaned
 
 
 class VisitCreate(VisitBase):

@@ -45,6 +45,7 @@ def test_visit_with_tests_only_auto_fills_reason():
             "tests_required": ["CBC (Complete Blood Count)", "HbA1c"],
             "visit_reason": "",
             "actions_taken": "Collected blood sample and issued receipt",
+            "handled_by": "Priya S.",
             "followup_required": False,
         },
     )
@@ -57,6 +58,35 @@ def test_visit_with_tests_only_auto_fills_reason():
     assert data["followup_status"] == "not_required"
 
 
+def test_visit_requires_handler():
+    missing = client.post(
+        "/api/visits",
+        json={
+            "customer_name": "No Handler",
+            "customer_phone": "9999999999",
+            "visit_category": "Sample Collection (Walk-in)",
+            "tests_required": ["CBC (Complete Blood Count)"],
+            "visit_reason": "Routine",
+            "actions_taken": "Checked desk",
+        },
+    )
+    assert missing.status_code == 422
+
+    blank = client.post(
+        "/api/visits",
+        json={
+            "customer_name": "Blank Handler",
+            "customer_phone": "9999999999",
+            "visit_category": "Sample Collection (Walk-in)",
+            "tests_required": ["CBC (Complete Blood Count)"],
+            "visit_reason": "Routine",
+            "actions_taken": "Checked desk",
+            "handled_by": "   ",
+        },
+    )
+    assert blank.status_code == 422
+
+
 def test_visit_requires_tests_or_reason():
     res = client.post(
         "/api/visits",
@@ -67,6 +97,7 @@ def test_visit_requires_tests_or_reason():
             "tests_required": [],
             "visit_reason": "",
             "actions_taken": "Checked desk",
+            "handled_by": "Priya S.",
         },
     )
     assert res.status_code == 422
@@ -160,6 +191,7 @@ def test_pathology_categories_and_reports_exports():
             "tests_required": ["HbA1c", "Lipid Profile"],
             "visit_reason": "Fasting walk-in",
             "actions_taken": "Collected sample",
+            "handled_by": "Priya S.",
             "followup_required": True,
         },
     )
@@ -183,6 +215,7 @@ def test_delete_patient_record_requires_admin_pin():
             "tests_required": ["CBC (Complete Blood Count)"],
             "visit_reason": "Routine test",
             "actions_taken": "Collected sample",
+            "handled_by": "Priya S.",
         },
     )
     assert res.status_code == 201
@@ -221,6 +254,7 @@ def test_marketing_tips_from_tests_and_past_history():
             "tests_required": ["Thyroid Profile (T3, T4, TSH)"],
             "visit_reason": "Routine thyroid check",
             "actions_taken": "Collected home sample",
+            "handled_by": "Amit D.",
             "followup_required": True,
         },
     ).json()
@@ -267,6 +301,7 @@ def test_followup_requires_handler_selection():
             "tests_required": ["CBC (Complete Blood Count)"],
             "visit_reason": "Routine blood draw",
             "actions_taken": "Sample collected",
+            "handled_by": "Priya S.",
         },
     ).json()
 
