@@ -1,9 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { PhoneCall, Star, X } from "lucide-react";
-import { updateFollowUp } from "@/lib/api";
-import type { FollowUpStatus, Handler, MarketingInterest, Visit } from "@/lib/types";
+import { useEffect, useState } from "react";
+import { History, Lightbulb, PhoneCall, Star, X } from "lucide-react";
+import { fetchVisitMarketingInsights, updateFollowUp } from "@/lib/api";
+import type {
+  FollowUpStatus,
+  Handler,
+  MarketingInsights,
+  MarketingInterest,
+  Visit,
+} from "@/lib/types";
 
 interface FollowUpModalProps {
   visit: Visit;
@@ -30,6 +36,28 @@ export function FollowUpModal({ visit, handlers, onClose, onUpdated }: FollowUpM
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [insights, setInsights] = useState<MarketingInsights | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchVisitMarketingInsights(visit.id)
+      .then((data) => {
+        if (!cancelled) setInsights(data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [visit.id]);
+
+  function applyPitch(pitch: string) {
+    setMarketingNotes((prev) => {
+      const trimmed = prev.trim();
+      if (!trimmed) return pitch;
+      if (trimmed.includes(pitch)) return prev;
+      return `${trimmed}; ${pitch}`;
+    });
+  }
 
   const activeHandlers = handlers.filter((h) => h.is_active);
   const hasCurrentInList =
@@ -223,6 +251,54 @@ export function FollowUpModal({ visit, handlers, onClose, onUpdated }: FollowUpM
               />
             </div>
           </div>
+
+          {/* Marketing Tips & Past History */}
+          {insights && (insights.previous_visits_count > 0 || insights.tips.length > 0) && (
+            <div className="space-y-2.5 rounded-xl border border-amber-200/90 bg-amber-50/50 p-4 dark:border-amber-800/60 dark:bg-amber-950/25">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200">
+                  <Lightbulb className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                  Suggested Marketing Tips
+                </span>
+                {insights.previous_visits_count > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-200">
+                    <History className="h-3 w-3" />
+                    {insights.previous_visits_count} earlier visit
+                    {insights.previous_visits_count === 1 ? "" : "s"}
+                    {insights.past_tests.length > 0
+                      ? ` (${insights.past_tests.slice(0, 3).join(", ")})`
+                      : ""}
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {insights.tips.slice(0, 3).map((tip) => (
+                  <div
+                    key={tip.title}
+                    className="flex flex-col gap-1.5 rounded-lg border border-amber-200/70 bg-white/90 p-2.5 text-xs dark:border-amber-800/40 dark:bg-slate-900/80 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">
+                        <span className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                          {tip.tag}
+                        </span>
+                        {tip.title}
+                      </p>
+                      <p className="mt-0.5 text-slate-600 dark:text-slate-300">{tip.pitch}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => applyPitch(tip.pitch)}
+                      className="shrink-0 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300"
+                    >
+                      + Use Pitch
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Marketing */}
           <div className="grid grid-cols-1 gap-4 rounded-xl border border-rose-100 bg-rose-50/30 p-4 dark:border-rose-900/50 dark:bg-rose-950/20 sm:grid-cols-3">

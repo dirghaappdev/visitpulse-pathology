@@ -160,3 +160,21 @@ class ReportsSummary(BaseModel):
     total_visits: int
     by_category: list[CategoryReportRow]
     by_handler: list[HandlerReportRow]
+
+
+class MarketingTipOut(BaseModel):
+    title: str
+    tag: str
+    reason: str
+    pitch: str
+
+
+class MarketingInsightsOut(BaseModel):
+    previous_visits_count: int
+    last_visit_date: datetime | None
+    past_tests: list[str]
+    past_categories: list[str]
+    last_satisfaction_rating: int | None
+    last_marketing_interest: str | None
+    last_marketing_notes: str | None
+    tips: list[MarketingTipOut]

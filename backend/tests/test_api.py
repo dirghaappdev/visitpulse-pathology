@@ -200,3 +200,50 @@ def test_delete_patient_record_requires_admin_pin():
         ).status_code
         == 204
     )
+
+
+def test_marketing_tips_from_tests_and_past_history():
+    # First visit for returning patient
+    first = client.post(
+        "/api/visits",
+        json={
+            "customer_name": "Nikhil Joshi",
+            "customer_phone": "+91 98220 55443",
+            "visit_category": "Home Sample Collection",
+            "tests_required": ["Thyroid Profile (T3, T4, TSH)"],
+            "visit_reason": "Routine thyroid check",
+            "actions_taken": "Collected home sample",
+            "followup_required": True,
+        },
+    ).json()
+
+    client.patch(
+        f"/api/visits/{first['id']}/followup",
+        json={
+            "followup_status": "completed",
+            "assigned_executive": "Neha",
+            "increment_attempt": True,
+            "customer_feedback": "Good experience",
+            "satisfaction_rating": 5,
+            "marketing_interest": "warm",
+            "marketing_notes": "Asked about parent preventive package",
+        },
+    )
+
+    # Second lookup with unformatted 10-digit phone + HbA1c selected
+    insights = client.get(
+        "/api/marketing-tips",
+        params={"phone": "9822055443", "tests": "HbA1c,Lipid Profile"},
+    ).json()
+    assert insights["previous_visits_count"] == 1
+    assert "Thyroid Profile (T3, T4, TSH)" in insights["past_tests"]
+    assert insights["last_satisfaction_rating"] == 5
+    assert "parent preventive package" in insights["last_marketing_notes"]
+    titles = [tip["title"] for tip in insights["tips"]]
+    assert any("HbA1c" in t for t in titles)
+    assert any("Loyalty" in t or "Previous Marketing" in t for t in titles)
+
+    # Per-visit tips endpoint
+    visit_tips = client.get(f"/api/visits/{first['id']}/marketing-tips").json()
+    assert visit_tips["previous_visits_count"] == 0
+    assert any("Thyroid" in tip["reason"] or "Vitamin" in tip["title"] for tip in visit_tips["tips"])

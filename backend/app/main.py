@@ -1,6 +1,7 @@
 import csv
 import io
 import os
+import re
 from datetime import date, datetime, time, timezone
 from typing import Literal
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
@@ -23,6 +24,8 @@ from .schemas import (
     LabTestCreate,
     LabTestOut,
     LabTestUpdate,
+    MarketingInsightsOut,
+    MarketingTipOut,
     ReportsSummary,
     VisitCreate,
     VisitOut,
@@ -131,6 +134,193 @@ def _clean_tests_list(tests: list[str] | None) -> list[str]:
             seen.add(name.lower())
             cleaned.append(name)
     return cleaned
+
+
+def _normalize_phone(phone: str | None) -> str:
+    if not phone:
+        return ""
+    digits = re.sub(r"\D", "", phone)
+    return digits[-10:] if len(digits) > 10 else digits
+
+
+def _find_matching_visits_by_phone(
+    db: Session, phone: str | None, exclude_visit_id: int | None = None
+) -> list[Visit]:
+    norm = _normalize_phone(phone)
+    if len(norm) < 6:
+        return []
+    all_visits = db.query(Visit).order_by(Visit.created_at.desc(), Visit.id.desc()).all()
+    matched: list[Visit] = []
+    for v in all_visits:
+        if exclude_visit_id is not None and v.id == exclude_visit_id:
+            continue
+        if _normalize_phone(v.customer_phone) == norm:
+            matched.append(v)
+    return matched
+
+
+def _build_marketing_insights(
+    past_visits: list[Visit],
+    current_tests: list[str],
+    visit_category: str | None = None,
+) -> MarketingInsightsOut:
+    past_tests: list[str] = []
+    seen_past_tests: set[str] = set()
+    past_categories: list[str] = []
+    seen_cats: set[str] = set()
+
+    for v in past_visits:
+        if v.visit_category and v.visit_category not in seen_cats:
+            seen_cats.add(v.visit_category)
+            past_categories.append(v.visit_category)
+        for t in v.tests_required or []:
+            if t.lower() not in seen_past_tests:
+                seen_past_tests.add(t.lower())
+                past_tests.append(t)
+
+    latest = past_visits[0] if past_visits else None
+    last_rating = next(
+        (v.satisfaction_rating for v in past_visits if v.satisfaction_rating is not None),
+        None,
+    )
+    last_interest = next(
+        (v.marketing_interest for v in past_visits if v.marketing_interest and v.marketing_interest != "none"),
+        latest.marketing_interest if latest else None,
+    )
+    last_notes = next(
+        (v.marketing_notes for v in past_visits if v.marketing_notes),
+        None,
+    )
+
+    combined_text = " ".join(
+        [*(current_tests or []), *past_tests, visit_category or "", *past_categories]
+    ).lower()
+
+    tips: list[MarketingTipOut] = []
+
+    # 1. Past relationship & service recovery / follow-up tips
+    if last_rating is not None and last_rating <= 3:
+        tips.append(
+            MarketingTipOut(
+                title="Prioritize Service Recovery First",
+                tag="Past History",
+                reason=f"Previous satisfaction rating was {last_rating}/5.",
+                pitch="Confirm today's wait time and report delivery are smooth before pitching any package.",
+            )
+        )
+
+    if last_notes:
+        tips.append(
+            MarketingTipOut(
+                title="Continue Previous Marketing Discussion",
+                tag="Past History",
+                reason=f"Earlier lead status: {(last_interest or 'warm').upper()}",
+                pitch=f"Follow up on previous note: \"{last_notes}\"",
+            )
+        )
+
+    if len(past_visits) >= 1:
+        sample_history = ", ".join(past_tests[:3]) if past_tests else (past_categories[0] if past_categories else "previous visit")
+        tips.append(
+            MarketingTipOut(
+                title="Returning Patient Loyalty & Family Add-On",
+                tag="Repeat Visitor",
+                reason=f"{len(past_visits)} past visit(s) on record ({sample_history}).",
+                pitch="Thank them for returning to LIFE-SPAN and offer a family preventive package discount or free morning home collection.",
+            )
+        )
+
+    # 2. Pathology test-based cross-sell & recall tips
+    if any(k in combined_text for k in ("hba1c", "sugar", "fbs", "ppbs", "glucose", "diabet")):
+        tips.append(
+            MarketingTipOut(
+                title="90-Day HbA1c & Diabetic Care Combo",
+                tag="Test Insight",
+                reason="Blood sugar / HbA1c test detected.",
+                pitch="Suggest a 3-month HbA1c reminder and pairing with Kidney Function (KFT) + Lipid Profile for complete diabetes monitoring.",
+            )
+        )
+
+    if any(k in combined_text for k in ("thyroid", "tsh", "t3", "t4")):
+        tips.append(
+            MarketingTipOut(
+                title="Vitamin D & B12 Energy Check + 3–6 Mo Recall",
+                tag="Test Insight",
+                reason="Thyroid profile detected.",
+                pitch="Mention Vitamin D & B12 screening (commonly checked with thyroid for fatigue) and offer an automated 3–6 month TSH reminder.",
+            )
+        )
+
+    if any(k in combined_text for k in ("lipid", "cholesterol", "cardiac", "heart", "ecg")):
+        tips.append(
+            MarketingTipOut(
+                title="Heart & Metabolic Wellness Upgrade",
+                tag="Test Insight",
+                reason="Lipid / cardiac screening detected.",
+                pitch="Recommend upgrading to the Preventive Heart & Wellness Panel (Lipid, Fasting Sugar, LFT, KFT) on their next checkup.",
+            )
+        )
+
+    if any(k in combined_text for k in ("vitamin", "b12", "cbc", "ferritin", "iron", "hemoglobin")):
+        tips.append(
+            MarketingTipOut(
+                title="8–12 Week Post-Supplement Re-Check",
+                tag="Test Insight",
+                reason="Vitamin / CBC / Iron profile detected.",
+                pitch="Inform them that follow-up checks in 8–12 weeks help track supplement progress—offer easy WhatsApp/phone home collection booking.",
+            )
+        )
+
+    if any(k in combined_text for k in ("lft", "liver", "kft", "kidney", "renal", "creatinine", "uric")):
+        tips.append(
+            MarketingTipOut(
+                title="Full Body Preventive Package Value Pitch",
+                tag="Test Insight",
+                reason="Organ function test (LFT/KFT) detected.",
+                pitch="Show how the Full Body Preventive Package covers CBC, Sugar, Thyroid, Liver, and Kidney together at better value than individual tests.",
+            )
+        )
+
+    if any(k in combined_text for k in ("package", "preventive", "full body", "screening")):
+        tips.append(
+            MarketingTipOut(
+                title="Family & Spouse Preventive Bundle",
+                tag="Package Upsell",
+                reason="Interested in health screening package.",
+                pitch="Pitch a spouse or senior-parent add-on package with priority morning home sample collection.",
+            )
+        )
+
+    if "home" in (visit_category or "").lower() or any("home" in c.lower() for c in past_categories):
+        tips.append(
+            MarketingTipOut(
+                title="Priority Morning Home Collection",
+                tag="Convenience",
+                reason="Patient prefers home phlebotomy.",
+                pitch="Highlight LIFE-SPAN's early-morning home sample pickup for routine follow-ups or elderly family members.",
+            )
+        )
+
+    if not tips:
+        tips.append(
+            MarketingTipOut(
+                title="Preventive Checkup & Home Collection Awareness",
+                tag="General Tip",
+                reason="Great opportunity to introduce LIFE-SPAN packages.",
+                pitch="Share our Full Body Preventive Package brochure and let them know morning home sample collection is available on call.",
+            )
+        )
+
+    return MarketingInsightsOut(
+        previous_visits_count=len(past_visits),
+        last_visit_date=latest.created_at if latest else None,
+        past_tests=past_tests,
+        past_categories=past_categories,
+        last_satisfaction_rating=last_rating,
+        last_marketing_interest=last_interest,
+        last_marketing_notes=last_notes,
+        tips=tips[:5],
+    )
 
 
 def _apply_date_range(query, start_date: date | None, end_date: date | None):
@@ -565,6 +755,31 @@ def create_visit(payload: VisitCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(visit)
     return visit
+
+
+@app.get("/api/marketing-tips", response_model=MarketingInsightsOut)
+def get_marketing_tips(
+    phone: str | None = Query(default=None),
+    tests: str | None = Query(default=None, description="Comma-separated selected test names"),
+    category: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    past_visits = _find_matching_visits_by_phone(db, phone)
+    selected_tests = [t.strip() for t in (tests or "").split(",") if t.strip()]
+    return _build_marketing_insights(past_visits, selected_tests, category)
+
+
+@app.get("/api/visits/{visit_id}/marketing-tips", response_model=MarketingInsightsOut)
+def get_visit_marketing_tips(visit_id: int, db: Session = Depends(get_db)):
+    visit = db.query(Visit).filter(Visit.id == visit_id).first()
+    if not visit:
+        raise HTTPException(status_code=404, detail="Visit not found")
+    past_visits = _find_matching_visits_by_phone(
+        db, visit.customer_phone, exclude_visit_id=visit.id
+    )
+    return _build_marketing_insights(
+        past_visits, visit.tests_required or [], visit.visit_category
+    )
 
 
 @app.get("/api/visits/{visit_id}", response_model=VisitOut)

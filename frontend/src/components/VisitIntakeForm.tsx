@@ -1,20 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   CheckCircle2,
   FlaskConical,
+  History,
+  Lightbulb,
   PlusCircle,
   Search,
   Settings,
   X,
 } from "lucide-react";
-import { createVisit } from "@/lib/api";
+import { createVisit, fetchMarketingInsights } from "@/lib/api";
 import {
   PATHOLOGY_VISIT_CATEGORIES,
   type Handler,
   type LabTest,
+  type MarketingInsights,
   type Visit,
 } from "@/lib/types";
 
@@ -56,9 +59,38 @@ export function VisitIntakeForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successVisit, setSuccessVisit] = useState<Visit | null>(null);
+  const [insights, setInsights] = useState<MarketingInsights | null>(null);
 
   const activeHandlers = handlers.filter((h) => h.is_active);
   const activeTests = useMemo(() => labTests.filter((t) => t.is_active), [labTests]);
+
+  const phoneDigits = customerPhone.replace(/\D/g, "");
+  const shouldFetchInsights = phoneDigits.length >= 6 || selectedTests.length > 0;
+
+  useEffect(() => {
+    if (!shouldFetchInsights) {
+      setInsights(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetchMarketingInsights({
+        phone: phoneDigits.length >= 6 ? customerPhone : undefined,
+        tests: selectedTests,
+        category: visitCategory,
+      })
+        .then((data) => {
+          if (!cancelled) setInsights(data);
+        })
+        .catch(() => {
+          // ignore transient tip lookup errors while typing
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [shouldFetchInsights, customerPhone, phoneDigits.length, selectedTests, visitCategory]);
 
   const filteredTests = useMemo(() => {
     const q = testSearch.trim().toLowerCase();
@@ -357,7 +389,55 @@ export function VisitIntakeForm({
           </div>
         </div>
 
-        {/* Row 5: Follow-up toggle & Submit */}
+        {/* Row 5: Smart Marketing Tips & Past History for Handler */}
+        {insights && (insights.previous_visits_count > 0 || insights.tips.length > 0) && (
+          <div className="mt-4 rounded-xl border border-amber-200/90 bg-amber-50/50 p-3.5 dark:border-amber-800/60 dark:bg-amber-950/25">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
+                <Lightbulb className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                Marketing Tips for Handler
+              </div>
+              {insights.previous_visits_count > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-200">
+                  <History className="h-3 w-3" />
+                  Returning Customer ({insights.previous_visits_count} past visit
+                  {insights.previous_visits_count === 1 ? "" : "s"})
+                </span>
+              )}
+            </div>
+
+            {insights.previous_visits_count > 0 && insights.past_tests.length > 0 && (
+              <p className="mt-1.5 text-xs text-slate-700 dark:text-slate-300">
+                <span className="font-semibold">Past tests:</span>{" "}
+                {insights.past_tests.slice(0, 5).join(", ")}
+                {insights.last_satisfaction_rating
+                  ? ` • Last rating: ${insights.last_satisfaction_rating}/5`
+                  : ""}
+              </p>
+            )}
+
+            <div className="mt-2.5 space-y-2">
+              {insights.tips.slice(0, 3).map((tip) => (
+                <div
+                  key={tip.title}
+                  className="rounded-lg border border-amber-200/70 bg-white/90 px-3 py-2 text-xs dark:border-amber-800/40 dark:bg-slate-900/80"
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                      {tip.tag}
+                    </span>
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {tip.title}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-slate-600 dark:text-slate-300">{tip.pitch}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Row 6: Follow-up toggle & Submit */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4 dark:border-slate-800">
           <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-700 dark:text-slate-300">
             <input

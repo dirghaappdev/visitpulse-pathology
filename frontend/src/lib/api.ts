@@ -3,6 +3,7 @@ import {
   FollowUpPayload,
   Handler,
   LabTest,
+  MarketingInsights,
   ReportsSummary,
   Visit,
   VisitCreatePayload,
@@ -213,4 +214,27 @@ export function downloadSummaryReportCsv(
   if (startDate) search.set("start_date", startDate);
   if (endDate) search.set("end_date", endDate);
   window.location.href = `${getApiBaseUrl()}/api/reports/summary/csv?${search.toString()}`;
+}
+
+// --- Marketing Tips ---
+
+export async function fetchMarketingInsights(params: {
+  phone?: string;
+  tests?: string[];
+  category?: string;
+}): Promise<MarketingInsights> {
+  const search = new URLSearchParams();
+  if (params.phone && params.phone.trim()) search.set("phone", params.phone.trim());
+  if (params.tests && params.tests.length > 0) {
+    search.set("tests", params.tests.join(","));
+  }
+  if (params.category) search.set("category", params.category);
+  const qs = search.toString();
+  return request(`/api/marketing-tips${qs ? `?${qs}` : ""}`);
+}
+
+export async function fetchVisitMarketingInsights(
+  visitId: number
+): Promise<MarketingInsights> {
+  return request(`/api/visits/${visitId}/marketing-tips`);
 }

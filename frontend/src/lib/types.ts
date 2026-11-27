@@ -137,3 +137,21 @@ export interface ReportsSummary {
   by_category: CategoryReportRow[];
   by_handler: HandlerReportRow[];
 }
+
+export interface MarketingTip {
+  title: string;
+  tag: string;
+  reason: string;
+  pitch: string;
+}
+
+export interface MarketingInsights {
+  previous_visits_count: number;
+  last_visit_date: string | null;
+  past_tests: string[];
+  past_categories: string[];
+  last_satisfaction_rating: number | null;
+  last_marketing_interest: string | null;
+  last_marketing_notes: string | null;
+  tips: MarketingTip[];
+}
