@@ -24,14 +24,15 @@ import { FollowUpBadge, MarketingBadge, RatingStars } from "@/components/StatusB
 import { VisitDetailModal } from "@/components/VisitDetailModal";
 import { VisitIntakeForm } from "@/components/VisitIntakeForm";
 import {
-  checkHealth,
+  downloadVisitsReportCsv,
   fetchHandlers,
   fetchLabTests,
   fetchStats,
   fetchVisits,
   getApiBaseUrl,
-  getCsvExportUrl,
+  initConnection,
   seedSampleVisits,
+  type BackendMode,
 } from "@/lib/api";
 import {
   PATHOLOGY_VISIT_CATEGORIES,
@@ -52,7 +53,7 @@ export default function HomePage() {
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [backendMode, setBackendMode] = useState<BackendMode | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Filters
@@ -100,8 +101,8 @@ export default function HomePage() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      await checkHealth();
-      setApiOnline(true);
+      const mode = await initConnection();
+      setBackendMode(mode);
       const [visitsData, statsData, handlersData, testsData] = await Promise.all([
         fetchVisits(),
         fetchStats(),
@@ -113,11 +114,10 @@ export default function HomePage() {
       setHandlers(handlersData);
       setLabTests(testsData);
     } catch (err) {
-      setApiOnline(false);
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Unable to connect to the FastAPI backend."
+          : "Unable to load VisitPulse data."
       );
     } finally {
       setLoading(false);
@@ -213,25 +213,35 @@ export default function HomePage() {
               type="button"
               onClick={() => setSettingsTab("connection")}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-                apiOnline
+                backendMode === "api"
                   ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
-                  : "border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/60"
+                  : backendMode === "browser"
+                  ? "border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-900/60"
+                  : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
               }`}
-              title={`FastAPI endpoint: ${getApiBaseUrl()}`}
+              title={
+                backendMode === "api"
+                  ? `Connected to FastAPI: ${getApiBaseUrl()}`
+                  : "Saving in this browser — click to connect a Render/FastAPI URL"
+              }
             >
               <span
                 className={`h-2 w-2 rounded-full ${
-                  apiOnline ? "bg-emerald-500" : "bg-rose-500"
+                  backendMode === "api"
+                    ? "bg-emerald-500"
+                    : backendMode === "browser"
+                    ? "bg-sky-500"
+                    : "bg-slate-400"
                 }`}
               />
-              {apiOnline === null
-                ? "Checking API..."
-                : apiOnline
+              {backendMode === null
+                ? "Connecting..."
+                : backendMode === "api"
                 ? "FastAPI Connected"
-                : "Backend Offline"}
+                : "Browser Mode (Connect API)"}
             </button>
 
-            {visits.length === 0 && apiOnline && (
+            {visits.length === 0 && backendMode !== null && (
               <button
                 type="button"
                 disabled={seeding}
@@ -243,13 +253,14 @@ export default function HomePage() {
               </button>
             )}
 
-            <a
-              href={getCsvExportUrl()}
+            <button
+              type="button"
+              onClick={() => downloadVisitsReportCsv("all")}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <Download className="h-3.5 w-3.5" />
               Export CSV
-            </a>
+            </button>
 
             <button
               type="button"
@@ -285,22 +296,11 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-        {apiOnline === false && (
+        {errorMsg && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-900 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-200">
             <div className="flex items-start gap-3">
               <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
-              <div>
-                <p className="font-semibold">
-                  Cannot reach FastAPI backend at{" "}
-                  <code className="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-xs dark:bg-rose-900/70">
-                    {getApiBaseUrl()}
-                  </code>
-                </p>
-                <p className="mt-0.5 text-xs text-rose-700 dark:text-rose-300">
-                  {errorMsg} — Start the FastAPI server or click &ldquo;Backend Offline&rdquo;
-                  above to set your deployed FastAPI URL.
-                </p>
-              </div>
+              <p className="text-xs font-medium">{errorMsg}</p>
             </div>
             <button
               type="button"

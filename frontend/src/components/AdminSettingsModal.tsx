@@ -21,12 +21,14 @@ import {
   createLabTest,
   deleteHandler,
   deleteLabTest,
+  downloadSummaryReportCsv,
+  downloadVisitsReportCsv,
   fetchReportsSummary,
+  getActiveMode,
   getApiBaseUrl,
-  getCsvExportUrl,
   getDefaultApiUrl,
-  getSummaryReportCsvUrl,
   setApiBaseUrl,
+  setPreferredMode,
   updateHandler,
   updateLabTest,
 } from "@/lib/api";
@@ -206,6 +208,7 @@ export function AdminSettingsModal({
   function handleSaveApi(e: React.FormEvent) {
     e.preventDefault();
     setApiBaseUrl(apiUrl);
+    setPreferredMode("auto");
     onApiSaved();
     onClose();
   }
@@ -214,6 +217,13 @@ export function AdminSettingsModal({
     const def = getDefaultApiUrl();
     setApiUrl(def);
     setApiBaseUrl("");
+    setPreferredMode("auto");
+    onApiSaved();
+    onClose();
+  }
+
+  function handleUseBrowserMode() {
+    setPreferredMode("browser");
     onApiSaved();
     onClose();
   }
@@ -698,49 +708,59 @@ export function AdminSettingsModal({
                     {
                       title: "All Lab Visits Report",
                       desc: "Complete log of visits, tests, actions, ratings & marketing notes.",
-                      href: getCsvExportUrl("all", startDate || undefined, endDate || undefined),
+                      onDownload: () =>
+                        downloadVisitsReportCsv(
+                          "all",
+                          startDate || undefined,
+                          endDate || undefined
+                        ),
                     },
                     {
                       title: "Pending Executive Calls",
                       desc: "Customers awaiting follow-up, no-answer, or scheduled callbacks.",
-                      href: getCsvExportUrl(
-                        "pending_calls",
-                        startDate || undefined,
-                        endDate || undefined
-                      ),
+                      onDownload: () =>
+                        downloadVisitsReportCsv(
+                          "pending_calls",
+                          startDate || undefined,
+                          endDate || undefined
+                        ),
                     },
                     {
                       title: "Marketing Leads Report",
                       desc: "Warm, hot, and converted leads for preventive health campaigns.",
-                      href: getCsvExportUrl(
-                        "marketing_leads",
-                        startDate || undefined,
-                        endDate || undefined
-                      ),
+                      onDownload: () =>
+                        downloadVisitsReportCsv(
+                          "marketing_leads",
+                          startDate || undefined,
+                          endDate || undefined
+                        ),
                     },
                     {
                       title: "Category-Wise Summary",
                       desc: "Aggregated counts, completion & ratings per pathology category.",
-                      href: getSummaryReportCsvUrl(
-                        "category",
-                        startDate || undefined,
-                        endDate || undefined
-                      ),
+                      onDownload: () =>
+                        downloadSummaryReportCsv(
+                          "category",
+                          startDate || undefined,
+                          endDate || undefined
+                        ),
                     },
                     {
                       title: "Handler Performance Report",
                       desc: "Visits logged & follow-up outcomes grouped by staff handler.",
-                      href: getSummaryReportCsvUrl(
-                        "handler",
-                        startDate || undefined,
-                        endDate || undefined
-                      ),
+                      onDownload: () =>
+                        downloadSummaryReportCsv(
+                          "handler",
+                          startDate || undefined,
+                          endDate || undefined
+                        ),
                     },
                   ].map((rep) => (
-                    <a
+                    <button
                       key={rep.title}
-                      href={rep.href}
-                      className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 transition hover:border-indigo-300 hover:bg-indigo-50/30 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/30"
+                      type="button"
+                      onClick={rep.onDownload}
+                      className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-indigo-300 hover:bg-indigo-50/30 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/30"
                     >
                       <div>
                         <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-slate-100">
@@ -755,7 +775,7 @@ export function AdminSettingsModal({
                         <Download className="h-3.5 w-3.5" />
                         Download CSV
                       </span>
-                    </a>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -851,16 +871,25 @@ export function AdminSettingsModal({
           {/* TAB 4: API CONNECTION */}
           {tab === "connection" && (
             <form onSubmit={handleSaveApi} className="max-w-lg space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                Current storage mode:{" "}
+                <span className="font-bold text-slate-900 dark:text-slate-100">
+                  {getActiveMode() === "api"
+                    ? "FastAPI Server (Cloud / Local DB)"
+                    : "Browser Storage Mode (This browser only)"}
+                </span>
+              </div>
+
               <div>
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                  FastAPI Base URL
+                  FastAPI Base URL (Render / Railway / Local)
                 </label>
                 <input
                   type="url"
                   required
                   value={apiUrl}
                   onChange={(e) => setApiUrl(e.target.value)}
-                  placeholder="https://your-fastapi-service.onrender.com"
+                  placeholder="https://visitpulse-fastapi-backend.onrender.com"
                   className={`w-full ${inputClass}`}
                 />
                 <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
@@ -872,19 +901,28 @@ export function AdminSettingsModal({
                 </p>
               </div>
 
-              <div className="flex items-center justify-between pt-2">
-                <button
-                  type="button"
-                  onClick={handleResetApi}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                >
-                  Reset to default
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleResetApi}
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                  >
+                    Reset to default
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleUseBrowserMode}
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+                  >
+                    Use Browser Storage Mode
+                  </button>
+                </div>
                 <button
                   type="submit"
                   className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
                 >
-                  Save & Reconnect
+                  Save & Connect to FastAPI
                 </button>
               </div>
             </form>
