@@ -82,7 +82,14 @@ def _ensure_clean_schema() -> None:
                     if col in cols:
                         conn.execute(text(f"ALTER TABLE visits DROP COLUMN {col}"))
             if "tests_required" not in cols:
-                conn.execute(text("ALTER TABLE visits ADD COLUMN tests_required TEXT DEFAULT '[]'"))
+                if engine.dialect.name == "postgresql":
+                    conn.execute(
+                        text("ALTER TABLE visits ADD COLUMN tests_required JSON NOT NULL DEFAULT '[]'::json")
+                    )
+                else:
+                    conn.execute(
+                        text("ALTER TABLE visits ADD COLUMN tests_required TEXT DEFAULT '[]'")
+                    )
 
     with SessionLocal() as db:
         if not tests_existed and db.query(LabTest).count() == 0:
