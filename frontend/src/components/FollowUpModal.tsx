@@ -1,0 +1,279 @@
+"use client";
+
+import { useState } from "react";
+import { PhoneCall, Star, X } from "lucide-react";
+import { updateFollowUp } from "@/lib/api";
+import type { FollowUpStatus, Handler, MarketingInterest, Visit } from "@/lib/types";
+
+interface FollowUpModalProps {
+  visit: Visit;
+  handlers: Handler[];
+  onClose: () => void;
+  onUpdated: (visit: Visit) => void;
+}
+
+export function FollowUpModal({ visit, handlers, onClose, onUpdated }: FollowUpModalProps) {
+  const [followupStatus, setFollowupStatus] = useState<FollowUpStatus>(
+    visit.followup_status === "not_required" ? "completed" : visit.followup_status
+  );
+  const [assignedExecutive, setAssignedExecutive] = useState(visit.assigned_executive || "");
+  const [incrementAttempt, setIncrementAttempt] = useState(true);
+  const [satisfactionRating, setSatisfactionRating] = useState<number>(
+    visit.satisfaction_rating || 5
+  );
+  const [includeRating, setIncludeRating] = useState(visit.satisfaction_rating !== null);
+  const [customerFeedback, setCustomerFeedback] = useState(visit.customer_feedback || "");
+  const [marketingInterest, setMarketingInterest] = useState<MarketingInterest>(
+    visit.marketing_interest || "none"
+  );
+  const [marketingNotes, setMarketingNotes] = useState(visit.marketing_notes || "");
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const activeHandlers = handlers.filter((h) => h.is_active);
+  const hasCurrentInList =
+    !assignedExecutive || activeHandlers.some((h) => h.name === assignedExecutive);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaving(true);
+    try {
+      const updated = await updateFollowUp(visit.id, {
+        followup_status: followupStatus,
+        assigned_executive: assignedExecutive || null,
+        increment_attempt: incrementAttempt,
+        customer_feedback: customerFeedback || null,
+        satisfaction_rating: includeRating ? satisfactionRating : null,
+        marketing_interest: marketingInterest,
+        marketing_notes: marketingNotes || null,
+      });
+      onUpdated(updated);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save follow-up.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs dark:bg-slate-950/75">
+      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-start justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-indigo-50 p-2.5 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400">
+              <PhoneCall className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                Executive Follow-Up & Marketing Call
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {visit.ticket_code} • {visit.customer_name} ({visit.customer_phone})
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-5 p-6">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <span className="font-semibold text-indigo-700 dark:text-indigo-400">
+                  Visit Category:{" "}
+                </span>
+                {visit.visit_category}
+              </div>
+              {visit.tests_required.length > 0 && (
+                <div className="sm:col-span-2">
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    Tests Required:{" "}
+                  </span>
+                  {visit.tests_required.join(", ")}
+                </div>
+              )}
+              <div>
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  Visit Reason:{" "}
+                </span>
+                {visit.visit_reason}
+              </div>
+              <div>
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  Actions Taken:{" "}
+                </span>
+                {visit.actions_taken}
+              </div>
+            </div>
+          </div>
+
+          {error && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-200">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                Executive Name
+              </label>
+              <select
+                value={assignedExecutive}
+                onChange={(e) => setAssignedExecutive(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-indigo-400"
+              >
+                <option value="">Select executive...</option>
+                {!hasCurrentInList && (
+                  <option value={assignedExecutive}>{assignedExecutive}</option>
+                )}
+                {activeHandlers.map((h) => (
+                  <option key={h.id} value={h.name}>
+                    {h.name} ({h.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                Call Outcome Status *
+              </label>
+              <select
+                value={followupStatus}
+                onChange={(e) => setFollowupStatus(e.target.value as FollowUpStatus)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-indigo-400"
+              >
+                <option value="pending">Pending Call</option>
+                <option value="no_answer">Called — No Answer</option>
+                <option value="scheduled">Callback Scheduled</option>
+                <option value="completed">Call Completed</option>
+              </select>
+            </div>
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
+            <input
+              type="checkbox"
+              checked={incrementAttempt}
+              onChange={(e) => setIncrementAttempt(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-indigo-600 dark:border-slate-600 dark:bg-slate-800"
+            />
+            Count this save as a new call attempt (currently {visit.call_attempts})
+          </label>
+
+          {/* Rating & Feedback */}
+          <div className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={includeRating}
+                  onChange={(e) => setIncludeRating(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 dark:border-slate-600 dark:bg-slate-800"
+                />
+                Record Patient Satisfaction Rating
+              </label>
+
+              {includeRating && (
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setSatisfactionRating(star)}
+                      className="rounded-md p-1 transition hover:scale-110"
+                      title={`Rate ${star} / 5`}
+                    >
+                      <Star
+                        className={`h-5 w-5 ${
+                          star <= satisfactionRating
+                            ? "fill-amber-400 text-amber-400"
+                            : "text-slate-300 dark:text-slate-600"
+                        }`}
+                      />
+                    </button>
+                  ))}
+                  <span className="ml-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    {satisfactionRating}/5
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                Patient / Customer Feedback Notes
+              </label>
+              <textarea
+                rows={3}
+                value={customerFeedback}
+                onChange={(e) => setCustomerFeedback(e.target.value)}
+                placeholder="Feedback on sample collection experience, wait time, hygiene, or report delivery..."
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-indigo-400"
+              />
+            </div>
+          </div>
+
+          {/* Marketing */}
+          <div className="grid grid-cols-1 gap-4 rounded-xl border border-rose-100 bg-rose-50/30 p-4 dark:border-rose-900/50 dark:bg-rose-950/20 sm:grid-cols-3">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                Marketing Interest
+              </label>
+              <select
+                value={marketingInterest}
+                onChange={(e) => setMarketingInterest(e.target.value as MarketingInterest)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                <option value="none">No Lead / Not Interested</option>
+                <option value="warm">Warm Lead</option>
+                <option value="hot">Hot Lead</option>
+                <option value="converted">Converted / Booked Package</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                Marketing Pitch & Next Steps
+              </label>
+              <input
+                type="text"
+                value={marketingNotes}
+                onChange={(e) => setMarketingNotes(e.target.value)}
+                placeholder="e.g. Interested in annual full-body checkup, senior home collection, or family discount"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+            >
+              {saving ? "Saving..." : "Save Call Log"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
