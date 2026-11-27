@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { History, Lightbulb, PhoneCall, Star, X } from "lucide-react";
+import { History, Lightbulb, MessageSquareText, PhoneCall, Star, X } from "lucide-react";
 import { fetchVisitMarketingInsights, updateFollowUp } from "@/lib/api";
+import { FollowUpBadge, MarketingBadge, RatingStars } from "./StatusBadges";
 import type {
   FollowUpStatus,
   Handler,
@@ -66,11 +67,17 @@ export function FollowUpModal({ visit, handlers, onClose, onUpdated }: FollowUpM
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const handlerName = assignedExecutive.trim();
+    if (!handlerName) {
+      setError("Please select a handler / executive before saving call or feedback.");
+      return;
+    }
+
     setSaving(true);
     try {
       const updated = await updateFollowUp(visit.id, {
         followup_status: followupStatus,
-        assigned_executive: assignedExecutive || null,
+        assigned_executive: handlerName,
         increment_attempt: incrementAttempt,
         customer_feedback: customerFeedback || null,
         satisfaction_rating: includeRating ? satisfactionRating : null,
@@ -153,14 +160,18 @@ export function FollowUpModal({ visit, handlers, onClose, onUpdated }: FollowUpM
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                Executive Name
+                Handler / Executive *
               </label>
               <select
+                required
                 value={assignedExecutive}
-                onChange={(e) => setAssignedExecutive(e.target.value)}
+                onChange={(e) => {
+                  setAssignedExecutive(e.target.value);
+                  if (error) setError(null);
+                }}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-indigo-400"
               >
-                <option value="">Select executive...</option>
+                <option value="">Select handler...</option>
                 {!hasCurrentInList && (
                   <option value={assignedExecutive}>{assignedExecutive}</option>
                 )}
@@ -170,6 +181,11 @@ export function FollowUpModal({ visit, handlers, onClose, onUpdated }: FollowUpM
                   </option>
                 ))}
               </select>
+              {activeHandlers.length === 0 && (
+                <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
+                  No active handlers found. Add one in Settings → Manage Handlers first.
+                </p>
+              )}
             </div>
 
             <div>
@@ -348,6 +364,51 @@ export function FollowUpModal({ visit, handlers, onClose, onUpdated }: FollowUpM
               {saving ? "Saving..." : "Save Call Log"}
             </button>
           </div>
+
+          {visit.followup_logs && visit.followup_logs.length > 0 && (
+            <div className="space-y-2.5 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                <MessageSquareText className="h-4 w-4 text-indigo-500" />
+                Handler Comment History ({visit.followup_logs.length})
+              </div>
+              <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+                {visit.followup_logs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-800/50"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">
+                          {log.handler_name}
+                        </span>
+                        <FollowUpBadge status={log.followup_status} />
+                        <MarketingBadge interest={log.marketing_interest} />
+                      </div>
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                        {new Date(log.created_at).toLocaleString()}
+                      </span>
+                    </div>
+                    {log.satisfaction_rating !== null && (
+                      <div className="mt-1.5">
+                        <RatingStars rating={log.satisfaction_rating} />
+                      </div>
+                    )}
+                    {log.customer_feedback && (
+                      <p className="mt-1.5 text-slate-700 dark:text-slate-300">
+                        <span className="font-semibold">Feedback:</span> {log.customer_feedback}
+                      </p>
+                    )}
+                    {log.marketing_notes && (
+                      <p className="mt-1 text-slate-600 dark:text-slate-400">
+                        <span className="font-semibold">Marketing:</span> {log.marketing_notes}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </form>
       </div>
     </div>

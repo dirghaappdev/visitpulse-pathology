@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
-from sqlalchemy import JSON, Boolean, DateTime, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
 
@@ -55,7 +55,7 @@ class Visit(Base):
     actions_taken: Mapped[str] = mapped_column(Text, nullable=False)
     handled_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
-    # Executive team follow-up & marketing
+    # Executive team follow-up & marketing (latest snapshot)
     followup_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
     followup_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="pending", index=True
@@ -73,3 +73,30 @@ class Visit(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
+
+    followup_logs: Mapped[list["FollowUpLog"]] = relationship(
+        back_populates="visit",
+        cascade="all, delete-orphan",
+        order_by="FollowUpLog.created_at.desc(), FollowUpLog.id.desc()",
+        lazy="selectin",
+    )
+
+
+class FollowUpLog(Base):
+    """Immutable audit history of handler comments and updates on feedback calls."""
+
+    __tablename__ = "followup_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    visit_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("visits.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    handler_name: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    followup_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    customer_feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    satisfaction_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    marketing_interest: Mapped[str] = mapped_column(String(32), nullable=False, default="none")
+    marketing_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    visit: Mapped["Visit"] = relationship(back_populates="followup_logs")

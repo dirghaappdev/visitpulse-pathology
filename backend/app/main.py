@@ -11,12 +11,13 @@ from sqlalchemy import String, cast, func, inspect, or_, text
 from sqlalchemy.orm import Session
 
 from .database import Base, SessionLocal, engine, get_db
-from .models import Handler, LabTest, Visit
+from .models import FollowUpLog, Handler, LabTest, Visit
 from .schemas import (
     CategoryCount,
     CategoryReportRow,
     DashboardStats,
     FollowUpUpdate,
+    HandlerActivityRow,
     HandlerCreate,
     HandlerOut,
     HandlerReportRow,
@@ -529,10 +530,33 @@ def get_stats(db: Session = Depends(get_db)):
     )
 
 
+def _ensure_handler_bucket(handler_map: dict[str, dict], name: str) -> dict:
+    return handler_map.setdefault(
+        name,
+        {
+            "total_visits": 0,
+            "followup_queued": 0,
+            "calls_logged": 0,
+            "completed_calls": 0,
+            "marketing_leads": 0,
+            "ratings": [],
+        },
+    )
+
+
 def _compute_reports_summary(
     db: Session, start_date: date | None, end_date: date | None
 ) -> ReportsSummary:
     visits = _apply_date_range(db.query(Visit), start_date, end_date).all()
+
+    logs_query = db.query(FollowUpLog)
+    if start_date:
+        start_dt = datetime.combine(start_date, time.min, tzinfo=timezone.utc)
+        logs_query = logs_query.filter(FollowUpLog.created_at >= start_dt)
+    if end_date:
+        end_dt = datetime.combine(end_date, time.max, tzinfo=timezone.utc)
+        logs_query = logs_query.filter(FollowUpLog.created_at <= end_dt)
+    logs = logs_query.all()
 
     cat_map: dict[str, dict] = {}
     handler_map: dict[str, dict] = {}
@@ -558,23 +582,32 @@ def _compute_reports_summary(
         if v.satisfaction_rating is not None:
             c["ratings"].append(v.satisfaction_rating)
 
-        h_name = v.handled_by or "Unassigned"
-        h = handler_map.setdefault(
-            h_name,
-            {
-                "total_visits": 0,
-                "followup_queued": 0,
-                "completed_calls": 0,
-                "ratings": [],
-            },
-        )
+        intake_handler = v.handled_by or "Unassigned"
+        h = _ensure_handler_bucket(handler_map, intake_handler)
         h["total_visits"] += 1
         if v.followup_required:
             h["followup_queued"] += 1
-        if v.followup_status == "completed":
+
+        # Backward compatibility for visits logged before FollowUpLog table existed
+        if v.assigned_executive and not v.followup_logs:
+            exec_bucket = _ensure_handler_bucket(handler_map, v.assigned_executive)
+            exec_bucket["calls_logged"] += max(v.call_attempts, 1)
+            if v.followup_status == "completed":
+                exec_bucket["completed_calls"] += 1
+            if v.marketing_interest in ("warm", "hot", "converted"):
+                exec_bucket["marketing_leads"] += 1
+            if v.satisfaction_rating is not None:
+                exec_bucket["ratings"].append(v.satisfaction_rating)
+
+    for log in logs:
+        h = _ensure_handler_bucket(handler_map, log.handler_name)
+        h["calls_logged"] += 1
+        if log.followup_status == "completed":
             h["completed_calls"] += 1
-        if v.satisfaction_rating is not None:
-            h["ratings"].append(v.satisfaction_rating)
+        if log.marketing_interest in ("warm", "hot", "converted"):
+            h["marketing_leads"] += 1
+        if log.satisfaction_rating is not None:
+            h["ratings"].append(log.satisfaction_rating)
 
     by_category = [
         CategoryReportRow(
@@ -595,13 +628,17 @@ def _compute_reports_summary(
             handler_name=h_name,
             total_visits=d["total_visits"],
             followup_queued=d["followup_queued"],
+            calls_logged=d["calls_logged"],
             completed_calls=d["completed_calls"],
+            marketing_leads=d["marketing_leads"],
             average_rating=(
                 round(sum(d["ratings"]) / len(d["ratings"]), 2) if d["ratings"] else None
             ),
         )
         for h_name, d in sorted(
-            handler_map.items(), key=lambda item: item[1]["total_visits"], reverse=True
+            handler_map.items(),
+            key=lambda item: (item[1]["calls_logged"] + item[1]["total_visits"]),
+            reverse=True,
         )
     ]
 
@@ -658,10 +695,12 @@ def export_summary_csv(
     else:
         writer.writerow(
             [
-                "Handled By",
-                "Total Visits",
+                "Handler Name",
+                "Intake Visits",
                 "Follow-Up Queued",
+                "Feedback Calls Logged",
                 "Completed Calls",
+                "Marketing Leads",
                 "Avg Satisfaction Rating",
             ]
         )
@@ -671,7 +710,9 @@ def export_summary_csv(
                     row.handler_name,
                     row.total_visits,
                     row.followup_queued,
+                    row.calls_logged,
                     row.completed_calls,
+                    row.marketing_leads,
                     row.average_rating if row.average_rating is not None else "",
                 ]
             )
@@ -682,6 +723,102 @@ def export_summary_csv(
         iter([buffer.getvalue()]),
         media_type="text/csv",
         headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+def _query_handler_activity(
+    db: Session,
+    handler_name: str | None,
+    start_date: date | None,
+    end_date: date | None,
+) -> list[HandlerActivityRow]:
+    query = db.query(FollowUpLog, Visit).join(Visit, FollowUpLog.visit_id == Visit.id)
+    if handler_name and handler_name.strip():
+        query = query.filter(FollowUpLog.handler_name == handler_name.strip())
+    if start_date:
+        start_dt = datetime.combine(start_date, time.min, tzinfo=timezone.utc)
+        query = query.filter(FollowUpLog.created_at >= start_dt)
+    if end_date:
+        end_dt = datetime.combine(end_date, time.max, tzinfo=timezone.utc)
+        query = query.filter(FollowUpLog.created_at <= end_dt)
+
+    rows = query.order_by(FollowUpLog.created_at.desc(), FollowUpLog.id.desc()).all()
+    return [
+        HandlerActivityRow(
+            id=log.id,
+            visit_id=visit.id,
+            ticket_code=visit.ticket_code,
+            customer_name=visit.customer_name,
+            customer_phone=visit.customer_phone,
+            visit_category=visit.visit_category,
+            handler_name=log.handler_name,
+            followup_status=log.followup_status,
+            satisfaction_rating=log.satisfaction_rating,
+            customer_feedback=log.customer_feedback,
+            marketing_interest=log.marketing_interest,
+            marketing_notes=log.marketing_notes,
+            created_at=log.created_at,
+        )
+        for log, visit in rows
+    ]
+
+
+@app.get("/api/reports/handler-activity", response_model=list[HandlerActivityRow])
+def get_handler_activity_report(
+    handler_name: str | None = Query(default=None),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    return _query_handler_activity(db, handler_name, start_date, end_date)
+
+
+@app.get("/api/reports/handler-activity/csv")
+def export_handler_activity_csv(
+    handler_name: str | None = Query(default=None),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    rows = _query_handler_activity(db, handler_name, start_date, end_date)
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "Call Timestamp",
+            "Handler Name",
+            "Ticket Code",
+            "Customer Name",
+            "Phone",
+            "Visit Category",
+            "Call Outcome",
+            "Satisfaction Rating",
+            "Handler Feedback Comment",
+            "Marketing Interest",
+            "Marketing Notes",
+        ]
+    )
+    for r in rows:
+        writer.writerow(
+            [
+                r.created_at.isoformat(),
+                r.handler_name,
+                r.ticket_code,
+                r.customer_name,
+                r.customer_phone,
+                r.visit_category,
+                r.followup_status,
+                r.satisfaction_rating if r.satisfaction_rating is not None else "",
+                r.customer_feedback or "",
+                r.marketing_interest,
+                r.marketing_notes or "",
+            ]
+        )
+    buffer.seek(0)
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=handler-wise-call-history.csv"},
     )
 
 
@@ -829,21 +966,34 @@ def log_followup(visit_id: int, payload: FollowUpUpdate, db: Session = Depends(g
     if not visit:
         raise HTTPException(status_code=404, detail="Visit not found")
 
+    handler_name = payload.assigned_executive.strip()
+    cleaned_feedback = _clean_optional(payload.customer_feedback)
+    cleaned_marketing = _clean_optional(payload.marketing_notes)
+
     visit.followup_required = payload.followup_status != "not_required"
     visit.followup_status = payload.followup_status
-    if payload.assigned_executive is not None:
-        visit.assigned_executive = _clean_optional(payload.assigned_executive)
+    visit.assigned_executive = handler_name
     if payload.increment_attempt:
         visit.call_attempts += 1
         visit.last_called_at = datetime.now(timezone.utc)
     if payload.customer_feedback is not None:
-        visit.customer_feedback = _clean_optional(payload.customer_feedback)
+        visit.customer_feedback = cleaned_feedback
     if payload.satisfaction_rating is not None:
         visit.satisfaction_rating = payload.satisfaction_rating
     visit.marketing_interest = payload.marketing_interest
     if payload.marketing_notes is not None:
-        visit.marketing_notes = _clean_optional(payload.marketing_notes)
+        visit.marketing_notes = cleaned_marketing
 
+    log_entry = FollowUpLog(
+        visit_id=visit.id,
+        handler_name=handler_name,
+        followup_status=payload.followup_status,
+        customer_feedback=cleaned_feedback,
+        satisfaction_rating=payload.satisfaction_rating,
+        marketing_interest=payload.marketing_interest,
+        marketing_notes=cleaned_marketing,
+    )
+    db.add(log_entry)
     db.commit()
     db.refresh(visit)
     return visit

@@ -247,3 +247,106 @@ def test_marketing_tips_from_tests_and_past_history():
     visit_tips = client.get(f"/api/visits/{first['id']}/marketing-tips").json()
     assert visit_tips["previous_visits_count"] == 0
     assert any("Thyroid" in tip["reason"] or "Vitamin" in tip["title"] for tip in visit_tips["tips"])
+
+
+def test_followup_requires_handler_selection():
+    visit = client.post(
+        "/api/visits",
+        json={
+            "customer_name": "Anita Rao",
+            "customer_phone": "+91 98230 12345",
+            "visit_category": "Sample Collection (Walk-in)",
+            "tests_required": ["CBC (Complete Blood Count)"],
+            "visit_reason": "Routine blood draw",
+            "actions_taken": "Sample collected",
+        },
+    ).json()
+
+    missing = client.patch(
+        f"/api/visits/{visit['id']}/followup",
+        json={
+            "followup_status": "completed",
+            "customer_feedback": "Good",
+            "marketing_interest": "none",
+        },
+    )
+    assert missing.status_code == 422
+
+    blank = client.patch(
+        f"/api/visits/{visit['id']}/followup",
+        json={
+            "followup_status": "completed",
+            "assigned_executive": "   ",
+            "customer_feedback": "Good",
+            "marketing_interest": "none",
+        },
+    )
+    assert blank.status_code == 422
+
+
+def test_followup_comment_history_and_handlerwise_admin_reports():
+    visit = client.post(
+        "/api/visits",
+        json={
+            "customer_name": "Suresh Menon",
+            "customer_phone": "+91 98230 99887",
+            "visit_category": "Health Package / Screening",
+            "tests_required": ["Full Body Preventive Package"],
+            "visit_reason": "Booked annual package",
+            "actions_taken": "Collected samples",
+            "handled_by": "Priya S.",
+        },
+    ).json()
+
+    # First call by Neha (no answer)
+    res1 = client.patch(
+        f"/api/visits/{visit['id']}/followup",
+        json={
+            "followup_status": "no_answer",
+            "assigned_executive": "Neha Verma",
+            "increment_attempt": True,
+            "customer_feedback": "Phone rang, customer asked to call after 5 PM",
+            "marketing_interest": "none",
+        },
+    )
+    assert res1.status_code == 200
+    assert len(res1.json()["followup_logs"]) == 1
+
+    # Second call by Amit (completed)
+    res2 = client.patch(
+        f"/api/visits/{visit['id']}/followup",
+        json={
+            "followup_status": "completed",
+            "assigned_executive": "Amit D.",
+            "increment_attempt": True,
+            "customer_feedback": "Very satisfied with morning phlebotomist",
+            "satisfaction_rating": 5,
+            "marketing_interest": "hot",
+            "marketing_notes": "Wants spouse add-on package",
+        },
+    )
+    assert res2.status_code == 200
+    logs = res2.json()["followup_logs"]
+    assert len(logs) == 2
+    assert logs[0]["handler_name"] == "Amit D."
+    assert logs[1]["handler_name"] == "Neha Verma"
+
+    summary = client.get("/api/reports/summary").json()
+    by_h = {row["handler_name"]: row for row in summary["by_handler"]}
+    assert by_h["Priya S."]["total_visits"] == 1
+    assert by_h["Neha Verma"]["calls_logged"] == 1
+    assert by_h["Amit D."]["completed_calls"] == 1
+    assert by_h["Amit D."]["marketing_leads"] == 1
+
+    act = client.get("/api/reports/handler-activity", params={"handler_name": "Amit D."}).json()
+    assert len(act) == 1
+    assert act[0]["customer_name"] == "Suresh Menon"
+
+    act_csv = client.get("/api/reports/handler-activity/csv")
+    assert act_csv.status_code == 200
+    assert "Handler Feedback Comment" in act_csv.text
+    assert "Very satisfied with morning phlebotomist" in act_csv.text
+
+    handler_csv = client.get("/api/reports/summary/csv", params={"summary_type": "handler"})
+    assert handler_csv.status_code == 200
+    assert "Feedback Calls Logged" in handler_csv.text

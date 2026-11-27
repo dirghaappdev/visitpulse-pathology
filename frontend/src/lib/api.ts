@@ -2,6 +2,7 @@ import {
   DashboardStats,
   FollowUpPayload,
   Handler,
+  HandlerActivityRow,
   LabTest,
   MarketingInsights,
   ReportsSummary,
@@ -214,6 +215,31 @@ export function downloadSummaryReportCsv(
   if (startDate) search.set("start_date", startDate);
   if (endDate) search.set("end_date", endDate);
   window.location.href = `${getApiBaseUrl()}/api/reports/summary/csv?${search.toString()}`;
+}
+
+export async function fetchHandlerActivityReport(params: {
+  handlerName?: string;
+  startDate?: string;
+  endDate?: string;
+}): Promise<HandlerActivityRow[]> {
+  const search = new URLSearchParams();
+  if (params.handlerName) search.set("handler_name", params.handlerName);
+  if (params.startDate) search.set("start_date", params.startDate);
+  if (params.endDate) search.set("end_date", params.endDate);
+  const qs = search.toString();
+  return request(`/api/reports/handler-activity${qs ? `?${qs}` : ""}`);
+}
+
+export function downloadHandlerActivityCsv(params: {
+  handlerName?: string;
+  startDate?: string;
+  endDate?: string;
+}): void {
+  const search = new URLSearchParams();
+  if (params.handlerName) search.set("handler_name", params.handlerName);
+  if (params.startDate) search.set("start_date", params.startDate);
+  if (params.endDate) search.set("end_date", params.endDate);
+  window.location.href = `${getApiBaseUrl()}/api/reports/handler-activity/csv?${search.toString()}`;
 }
 
 // --- Marketing Tips ---

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Lock, PhoneCall, Tag, Trash2, User, X } from "lucide-react";
+import { Lock, MessageSquareText, PhoneCall, Tag, Trash2, User, X } from "lucide-react";
 import { ADMIN_PIN } from "@/lib/adminPin";
 import { deleteVisit } from "@/lib/api";
 import type { Visit } from "@/lib/types";
@@ -162,6 +162,51 @@ export function VisitDetailModal({
                 {visit.marketing_notes || "No marketing notes yet."}
               </div>
             </div>
+
+            {visit.followup_logs && visit.followup_logs.length > 0 && (
+              <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <MessageSquareText className="h-3.5 w-3.5 text-indigo-500" />
+                  Call & Comment History ({visit.followup_logs.length})
+                </div>
+                <div className="space-y-2">
+                  {visit.followup_logs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-800/50"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            {log.handler_name}
+                          </span>
+                          <FollowUpBadge status={log.followup_status} />
+                          <MarketingBadge interest={log.marketing_interest} />
+                        </div>
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                          {new Date(log.created_at).toLocaleString()}
+                        </span>
+                      </div>
+                      {log.satisfaction_rating !== null && (
+                        <div className="mt-1">
+                          <RatingStars rating={log.satisfaction_rating} />
+                        </div>
+                      )}
+                      {log.customer_feedback && (
+                        <p className="mt-1 text-slate-700 dark:text-slate-300">
+                          <span className="font-semibold">Feedback:</span> {log.customer_feedback}
+                        </p>
+                      )}
+                      {log.marketing_notes && (
+                        <p className="mt-0.5 text-slate-600 dark:text-slate-400">
+                          <span className="font-semibold">Marketing:</span> {log.marketing_notes}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {confirmDelete && (

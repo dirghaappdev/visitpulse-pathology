@@ -22,8 +22,10 @@ import {
   createLabTest,
   deleteHandler,
   deleteLabTest,
+  downloadHandlerActivityCsv,
   downloadSummaryReportCsv,
   downloadVisitsReportCsv,
+  fetchHandlerActivityReport,
   fetchReportsSummary,
   getApiBaseUrl,
   getDefaultApiUrl,
@@ -35,6 +37,7 @@ import {
   HANDLER_ROLES,
   TEST_SAMPLE_TYPES,
   type Handler,
+  type HandlerActivityRow,
   type LabTest,
   type ReportsSummary,
 } from "@/lib/types";
@@ -80,7 +83,9 @@ export function AdminSettingsModal({
   // Reports tab state
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [selectedReportHandler, setSelectedReportHandler] = useState("");
   const [summary, setSummary] = useState<ReportsSummary | null>(null);
+  const [handlerActivity, setHandlerActivity] = useState<HandlerActivityRow[]>([]);
   const [loadingReports, setLoadingReports] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
 
@@ -102,14 +107,22 @@ export function AdminSettingsModal({
     setLoadingReports(true);
     setReportError(null);
     try {
-      const data = await fetchReportsSummary(startDate || undefined, endDate || undefined);
-      setSummary(data);
+      const [summaryData, activityData] = await Promise.all([
+        fetchReportsSummary(startDate || undefined, endDate || undefined),
+        fetchHandlerActivityReport({
+          handlerName: selectedReportHandler || undefined,
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
+        }),
+      ]);
+      setSummary(summaryData);
+      setHandlerActivity(activityData);
     } catch (err) {
       setReportError(err instanceof Error ? err.message : "Failed to load report summary.");
     } finally {
       setLoadingReports(false);
     }
-  }, [startDate, endDate]);
+  }, [startDate, endDate, selectedReportHandler]);
 
   useEffect(() => {
     if (unlocked && tab === "reports") {
@@ -659,16 +672,34 @@ export function AdminSettingsModal({
                       className={inputClass}
                     />
                   </div>
-                  {(startDate || endDate) && (
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                      Filter Handler
+                    </label>
+                    <select
+                      value={selectedReportHandler}
+                      onChange={(e) => setSelectedReportHandler(e.target.value)}
+                      className={inputClass}
+                    >
+                      <option value="">All Handlers</option>
+                      {handlers.map((h) => (
+                        <option key={h.id} value={h.name}>
+                          {h.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {(startDate || endDate || selectedReportHandler) && (
                     <button
                       type="button"
                       onClick={() => {
                         setStartDate("");
                         setEndDate("");
+                        setSelectedReportHandler("");
                       }}
                       className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                     >
-                      Clear Dates
+                      Clear Filters
                     </button>
                   )}
                 </div>
@@ -735,13 +766,23 @@ export function AdminSettingsModal({
                     },
                     {
                       title: "Handler Performance Report",
-                      desc: "Visits logged & follow-up outcomes grouped by staff handler.",
+                      desc: "Intake visits, calls logged, completed calls & ratings by handler.",
                       onDownload: () =>
                         downloadSummaryReportCsv(
                           "handler",
                           startDate || undefined,
                           endDate || undefined
                         ),
+                    },
+                    {
+                      title: "Handler Call & Comment History",
+                      desc: "Every feedback call comment & marketing note logged by handlers.",
+                      onDownload: () =>
+                        downloadHandlerActivityCsv({
+                          handlerName: selectedReportHandler || undefined,
+                          startDate: startDate || undefined,
+                          endDate: endDate || undefined,
+                        }),
                     },
                   ].map((rep) => (
                     <button
@@ -814,22 +855,24 @@ export function AdminSettingsModal({
 
                 <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
                   <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">
-                    Handler Summary Preview
+                    Handler Performance Preview
                   </div>
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 text-slate-500 dark:border-slate-800 dark:text-slate-400">
                         <th className="px-3 py-2">Handler</th>
-                        <th className="px-3 py-2 text-right">Visits</th>
-                        <th className="px-3 py-2 text-right">Queued</th>
+                        <th className="px-3 py-2 text-right">Intake</th>
+                        <th className="px-3 py-2 text-right">Calls</th>
                         <th className="px-3 py-2 text-right">Done</th>
+                        <th className="px-3 py-2 text-right">Leads</th>
+                        <th className="px-3 py-2 text-right">Avg ★</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {!summary || summary.by_handler.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={4}
+                            colSpan={6}
                             className="px-3 py-6 text-center text-slate-400 dark:text-slate-500"
                           >
                             No handler data in range.
@@ -841,11 +884,81 @@ export function AdminSettingsModal({
                             <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-200">
                               {row.handler_name}
                             </td>
+                            <td className="px-3 py-2 text-right">{row.total_visits}</td>
                             <td className="px-3 py-2 text-right font-semibold">
-                              {row.total_visits}
+                              {row.calls_logged}
                             </td>
-                            <td className="px-3 py-2 text-right">{row.followup_queued}</td>
                             <td className="px-3 py-2 text-right">{row.completed_calls}</td>
+                            <td className="px-3 py-2 text-right">{row.marketing_leads}</td>
+                            <td className="px-3 py-2 text-right">
+                              {row.average_rating ?? "—"}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">
+                  <span>
+                    Handler-Wise Call &amp; Comment Log ({handlerActivity.length})
+                  </span>
+                  {selectedReportHandler && (
+                    <span className="font-normal normal-case text-indigo-600 dark:text-indigo-400">
+                      Filtered: {selectedReportHandler}
+                    </span>
+                  )}
+                </div>
+                <div className="max-h-64 overflow-x-auto overflow-y-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                        <th className="px-3 py-2">When</th>
+                        <th className="px-3 py-2">Handler</th>
+                        <th className="px-3 py-2">Patient</th>
+                        <th className="px-3 py-2">Status</th>
+                        <th className="px-3 py-2">Feedback Comment / Marketing</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {handlerActivity.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={5}
+                            className="px-3 py-6 text-center text-slate-400 dark:text-slate-500"
+                          >
+                            No handler feedback calls logged for this filter.
+                          </td>
+                        </tr>
+                      ) : (
+                        handlerActivity.map((act) => (
+                          <tr key={act.id}>
+                            <td className="whitespace-nowrap px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
+                              {new Date(act.created_at).toLocaleString()}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2 font-semibold text-slate-800 dark:text-slate-200">
+                              {act.handler_name}
+                            </td>
+                            <td className="px-3 py-2">
+                              <span className="font-medium text-slate-800 dark:text-slate-200">
+                                {act.customer_name}
+                              </span>
+                              <span className="ml-1 font-mono text-[10px] text-slate-400">
+                                ({act.ticket_code})
+                              </span>
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2 capitalize">
+                              {act.followup_status.replace("_", " ")}
+                              {act.satisfaction_rating ? ` • ${act.satisfaction_rating}★` : ""}
+                            </td>
+                            <td className="max-w-xs px-3 py-2 text-slate-600 dark:text-slate-300">
+                              <p className="line-clamp-2">
+                                {act.customer_feedback || act.marketing_notes || "—"}
+                              </p>
+                            </td>
                           </tr>
                         ))
                       )}
