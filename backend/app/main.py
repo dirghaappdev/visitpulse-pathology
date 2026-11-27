@@ -3,7 +3,7 @@ import io
 import os
 from datetime import date, datetime, time, timezone
 from typing import Literal
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from sqlalchemy import String, cast, func, inspect, or_, text
@@ -40,13 +40,6 @@ PATHOLOGY_CATEGORIES = [
     "Complaint / Report Delay",
 ]
 
-DEFAULT_HANDLERS = [
-    ("Priya S.", "Reception / Front Desk"),
-    ("Rohan K.", "Phlebotomist"),
-    ("Amit D.", "Phlebotomist"),
-    ("Neha Verma", "Follow-Up Executive"),
-]
-
 DEFAULT_LAB_TESTS = [
     ("CBC (Complete Blood Count)", "Blood"),
     ("Fasting Blood Sugar (FBS)", "Blood"),
@@ -63,10 +56,9 @@ DEFAULT_LAB_TESTS = [
 
 
 def _ensure_clean_schema() -> None:
-    """Create tables, migrate columns if needed, and seed default handlers & lab tests once."""
+    """Create tables, migrate columns if needed, and seed default lab tests once."""
     inspector = inspect(engine)
     existing_tables = set(inspector.get_table_names())
-    handlers_existed = "handlers" in existing_tables
     tests_existed = "lab_tests" in existing_tables
 
     Base.metadata.create_all(bind=engine)
@@ -90,11 +82,9 @@ def _ensure_clean_schema() -> None:
                 conn.execute(text("ALTER TABLE visits ADD COLUMN tests_required TEXT DEFAULT '[]'"))
 
     with SessionLocal() as db:
-        if not handlers_existed and db.query(Handler).count() == 0:
-            db.add_all([Handler(name=n, role=r) for n, r in DEFAULT_HANDLERS])
         if not tests_existed and db.query(LabTest).count() == 0:
             db.add_all([LabTest(name=n, sample_type=s) for n, s in DEFAULT_LAB_TESTS])
-        db.commit()
+            db.commit()
 
 
 _ensure_clean_schema()
@@ -637,8 +627,20 @@ def log_followup(visit_id: int, payload: FollowUpUpdate, db: Session = Depends(g
     return visit
 
 
+ADMIN_PIN = os.getenv("ADMIN_PIN", "323211")
+
+
 @app.delete("/api/visits/{visit_id}", status_code=204)
-def delete_visit(visit_id: int, db: Session = Depends(get_db)):
+def delete_visit(
+    visit_id: int,
+    x_admin_pin: str | None = Header(default=None, alias="X-Admin-Pin"),
+    db: Session = Depends(get_db),
+):
+    if (x_admin_pin or "").strip() != ADMIN_PIN:
+        raise HTTPException(
+            status_code=403,
+            detail="Admin PIN required. Helpers are not allowed to delete patient records.",
+        )
     visit = db.query(Visit).filter(Visit.id == visit_id).first()
     if not visit:
         raise HTTPException(status_code=404, detail="Visit not found")
@@ -723,81 +725,3 @@ def export_visits_csv(
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
 
-
-@app.post("/api/seed", response_model=list[VisitOut])
-def seed_sample_visits(db: Session = Depends(get_db)):
-    """Insert sample pathology lab visits if the database is empty."""
-    existing = db.query(Visit).count()
-    if existing > 0:
-        return db.query(Visit).order_by(Visit.created_at.desc()).all()
-
-    samples = [
-        Visit(
-            ticket_code="LAB-2026-0001",
-            customer_name="Aarav Mehta",
-            customer_phone="+91 98201 44120",
-            customer_email="aarav.mehta@example.com",
-            visit_category="Sample Collection (Walk-in)",
-            tests_required=["Fasting Blood Sugar (FBS)", "HbA1c", "Lipid Profile"],
-            visit_reason="Fasting morning walk-in blood draw.",
-            actions_taken="Sample collected & barcoded, receipt issued, 6 PM report ETA shared.",
-            handled_by="Priya S.",
-            followup_required=True,
-            followup_status="pending",
-        ),
-        Visit(
-            ticket_code="LAB-2026-0002",
-            customer_name="Sneha Kulkarni",
-            customer_phone="+91 97654 22019",
-            customer_email="sneha.k@example.com",
-            visit_category="Health Package / Screening",
-            tests_required=["Full Body Preventive Package", "Vitamin D (25-OH)"],
-            visit_reason="Booked preventive screening panel.",
-            actions_taken="Completed registration, applied package discount, collected blood & urine samples.",
-            handled_by="Rohan K.",
-            followup_required=True,
-            followup_status="completed",
-            assigned_executive="Neha Verma",
-            call_attempts=1,
-            last_called_at=datetime.now(timezone.utc),
-            customer_feedback="Painless blood draw and clean waiting area. Received digital report on time.",
-            satisfaction_rating=5,
-            marketing_interest="hot",
-            marketing_notes="Interested in booking the Annual Family Preventive Package for 3 family members next month.",
-        ),
-        Visit(
-            ticket_code="LAB-2026-0003",
-            customer_name="Vikram Joshi",
-            customer_phone="+91 98112 77341",
-            customer_email=None,
-            visit_category="Billing & Package Pricing",
-            tests_required=["Vitamin D (25-OH)", "Vitamin B12", "Thyroid Profile (T3, T4, TSH)"],
-            visit_reason="Requested rate card for vitamin & thyroid tests.",
-            actions_taken="Shared package pricing brochure and fasting instructions.",
-            handled_by="Priya S.",
-            followup_required=False,
-            followup_status="not_required",
-        ),
-        Visit(
-            ticket_code="LAB-2026-0004",
-            customer_name="Meera Nair",
-            customer_phone="+91 99001 55318",
-            customer_email="meera.nair@example.com",
-            visit_category="Home Sample Collection",
-            tests_required=["CBC (Complete Blood Count)", "Kidney Function Test (KFT)"],
-            visit_reason="Morning home phlebotomist visit for elderly parent.",
-            actions_taken="Confirmed 7:30 AM home collection slot and sent SMS confirmation.",
-            handled_by="Amit D.",
-            followup_required=True,
-            followup_status="scheduled",
-            assigned_executive="Neha Verma",
-            call_attempts=1,
-            last_called_at=datetime.now(timezone.utc),
-            customer_feedback="Requested callback at 5 PM to confirm report delivery and phlebotomist experience.",
-            marketing_interest="warm",
-            marketing_notes="Interested in quarterly home-collection senior care subscription.",
-        ),
-    ]
-    db.add_all(samples)
-    db.commit()
-    return db.query(Visit).order_by(Visit.created_at.desc(), Visit.id.desc()).all()

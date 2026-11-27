@@ -16,6 +16,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { ADMIN_PIN } from "@/lib/adminPin";
 import {
   createHandler,
   createLabTest,
@@ -39,9 +40,6 @@ import {
   type LabTest,
   type ReportsSummary,
 } from "@/lib/types";
-
-// Admin PIN required to access Settings (Manage Handlers, Tests, Reports & API Connection)
-export const ADMIN_SETTINGS_PIN = "123456";
 
 export type SettingsTab = "handlers" | "tests" | "reports" | "connection";
 
@@ -93,7 +91,7 @@ export function AdminSettingsModal({
 
   function handleUnlock(e: React.FormEvent) {
     e.preventDefault();
-    if (pinInput.trim() === ADMIN_SETTINGS_PIN) {
+    if (pinInput.trim() === ADMIN_PIN) {
       setUnlocked(true);
       setPinError(null);
       setPinInput("");
@@ -320,7 +318,7 @@ export function AdminSettingsModal({
                 Admin Settings & Reports Console
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Manage handlers, pathology tests, filtered reports, and FastAPI connection.
+                Manage handlers, pathology tests, filtered reports, and server connection.
               </p>
             </div>
           </div>
@@ -868,28 +866,28 @@ export function AdminSettingsModal({
             </div>
           )}
 
-          {/* TAB 4: API CONNECTION */}
+          {/* TAB 4: SERVER CONNECTION */}
           {tab === "connection" && (
             <form onSubmit={handleSaveApi} className="max-w-lg space-y-4">
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
                 Current storage mode:{" "}
                 <span className="font-bold text-slate-900 dark:text-slate-100">
                   {getActiveMode() === "api"
-                    ? "FastAPI Server (Cloud / Local DB)"
+                    ? "Cloud / Local Server"
                     : "Browser Storage Mode (This browser only)"}
                 </span>
               </div>
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                  FastAPI Base URL (Render / Railway / Local)
+                  Backend Server URL
                 </label>
                 <input
                   type="url"
                   required
                   value={apiUrl}
                   onChange={(e) => setApiUrl(e.target.value)}
-                  placeholder="https://visitpulse-fastapi-backend.onrender.com"
+                  placeholder="https://visitpulse-pathology.onrender.com"
                   className={`w-full ${inputClass}`}
                 />
                 <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
@@ -922,7 +920,7 @@ export function AdminSettingsModal({
                   type="submit"
                   className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
                 >
-                  Save & Connect to FastAPI
+                  Save & Connect
                 </button>
               </div>
             </form>

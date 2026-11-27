@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ClipboardPlus,
-  Database,
   Download,
   FlaskConical,
   ListFilter,
@@ -31,7 +30,6 @@ import {
   fetchVisits,
   getApiBaseUrl,
   initConnection,
-  seedSampleVisits,
   type BackendMode,
 } from "@/lib/api";
 import {
@@ -66,7 +64,6 @@ export default function HomePage() {
   const [followUpTarget, setFollowUpTarget] = useState<Visit | null>(null);
   const [detailTarget, setDetailTarget] = useState<Visit | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
-  const [seeding, setSeeding] = useState(false);
 
   // Theme initialization & sync
   useEffect(() => {
@@ -127,18 +124,6 @@ export default function HomePage() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
-
-  async function handleSeedDemo() {
-    setSeeding(true);
-    try {
-      await seedSampleVisits();
-      await loadAll();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to load demo data.");
-    } finally {
-      setSeeding(false);
-    }
-  }
 
   function handleVisitCreated(newVisit: Visit) {
     setVisits((prev) => [newVisit, ...prev]);
@@ -221,8 +206,8 @@ export default function HomePage() {
               }`}
               title={
                 backendMode === "api"
-                  ? `Connected to FastAPI: ${getApiBaseUrl()}`
-                  : "Saving in this browser — click to connect a Render/FastAPI URL"
+                  ? `Connected to server: ${getApiBaseUrl()}`
+                  : "Saving in this browser — click to connect a server URL"
               }
             >
               <span
@@ -237,21 +222,9 @@ export default function HomePage() {
               {backendMode === null
                 ? "Connecting..."
                 : backendMode === "api"
-                ? "FastAPI Connected"
-                : "Browser Mode (Connect API)"}
+                ? "Server Connected"
+                : "Browser Mode"}
             </button>
-
-            {visits.length === 0 && backendMode !== null && (
-              <button
-                type="button"
-                disabled={seeding}
-                onClick={handleSeedDemo}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800/70 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
-              >
-                <Database className="h-3.5 w-3.5" />
-                {seeding ? "Loading..." : "Load Demo Visits"}
-              </button>
-            )}
 
             <button
               type="button"
@@ -400,8 +373,7 @@ export default function HomePage() {
 
                 {visits.length === 0 ? (
                   <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                    No visits logged yet. Submit your first visit or click &ldquo;Load Demo
-                    Visits&rdquo; in the top bar.
+                    No visits logged yet. Submit your first visit on the left.
                   </p>
                 ) : (
                   <div className="space-y-3">

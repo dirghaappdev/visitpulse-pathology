@@ -150,14 +150,53 @@ def test_pathology_categories_and_reports_exports():
     cats = client.get("/api/categories").json()
     assert cats == PATHOLOGY_CATEGORIES
 
-    seed_res = client.post("/api/seed")
-    assert seed_res.status_code == 200
-    assert len(seed_res.json()) == 4
+    client.post(
+        "/api/visits",
+        json={
+            "customer_name": "Aarav Mehta",
+            "customer_phone": "+91 98201 44120",
+            "visit_category": "Sample Collection (Walk-in)",
+            "tests_required": ["HbA1c", "Lipid Profile"],
+            "visit_reason": "Fasting walk-in",
+            "actions_taken": "Collected sample",
+            "followup_required": True,
+        },
+    )
 
     summary = client.get("/api/reports/summary").json()
-    assert summary["total_visits"] == 4
+    assert summary["total_visits"] == 1
 
     csv_res = client.get("/api/visits/export/csv", params={"report_type": "all"})
     assert csv_res.status_code == 200
     assert "Tests Required" in csv_res.text
     assert "HbA1c" in csv_res.text
+
+
+def test_delete_patient_record_requires_admin_pin():
+    res = client.post(
+        "/api/visits",
+        json={
+            "customer_name": "Protected Patient",
+            "customer_phone": "+91 98111 22233",
+            "visit_category": "Sample Collection (Walk-in)",
+            "tests_required": ["CBC (Complete Blood Count)"],
+            "visit_reason": "Routine test",
+            "actions_taken": "Collected sample",
+        },
+    )
+    assert res.status_code == 201
+    visit_id = res.json()["id"]
+
+    assert client.delete(f"/api/visits/{visit_id}").status_code == 403
+    assert (
+        client.delete(
+            f"/api/visits/{visit_id}", headers={"X-Admin-Pin": "000000"}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.delete(
+            f"/api/visits/{visit_id}", headers={"X-Admin-Pin": "323211"}
+        ).status_code
+        == 204
+    )

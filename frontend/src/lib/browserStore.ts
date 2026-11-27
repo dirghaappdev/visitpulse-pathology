@@ -1,3 +1,4 @@
+import { ADMIN_PIN } from "./adminPin";
 import type {
   CategoryCount,
   CategoryReportRow,
@@ -14,13 +15,6 @@ import type {
 const VISITS_KEY = "visitpulse_browser_visits";
 const HANDLERS_KEY = "visitpulse_browser_handlers";
 const TESTS_KEY = "visitpulse_browser_tests";
-
-const DEFAULT_HANDLERS: Omit<Handler, "id" | "created_at">[] = [
-  { name: "Priya S.", role: "Reception / Front Desk", is_active: true },
-  { name: "Rohan K.", role: "Phlebotomist", is_active: true },
-  { name: "Amit D.", role: "Phlebotomist", is_active: true },
-  { name: "Neha Verma", role: "Follow-Up Executive", is_active: true },
-];
 
 const DEFAULT_TESTS: Omit<LabTest, "id" | "created_at">[] = [
   { name: "CBC (Complete Blood Count)", sample_type: "Blood", is_active: true },
@@ -66,16 +60,7 @@ function saveVisits(visits: Visit[]): void {
 // --- Handlers ---
 
 export function bsListHandlers(activeOnly = false): Handler[] {
-  let handlers = readJson<Handler[]>(HANDLERS_KEY);
-  if (!handlers) {
-    const now = new Date().toISOString();
-    handlers = DEFAULT_HANDLERS.map((h, idx) => ({
-      ...h,
-      id: idx + 1,
-      created_at: now,
-    }));
-    writeJson(HANDLERS_KEY, handlers);
-  }
+  const handlers = readJson<Handler[]>(HANDLERS_KEY) || [];
   const list = activeOnly ? handlers.filter((h) => h.is_active) : handlers;
   return [...list].sort((a, b) =>
     a.is_active === b.is_active ? a.name.localeCompare(b.name) : a.is_active ? -1 : 1
@@ -273,115 +258,11 @@ export function bsUpdateFollowUp(visitId: number, payload: FollowUpPayload): Vis
   return updated;
 }
 
-export function bsDeleteVisit(visitId: number): void {
+export function bsDeleteVisit(visitId: number, adminPin: string): void {
+  if (adminPin.trim() !== ADMIN_PIN) {
+    throw new Error("Incorrect admin PIN. Helpers cannot delete patient records.");
+  }
   saveVisits(getStoredVisits().filter((v) => v.id !== visitId));
-}
-
-export function bsSeedSampleVisits(): Visit[] {
-  const existing = getStoredVisits();
-  if (existing.length > 0) return bsListVisits();
-  const now = new Date().toISOString();
-
-  const samples: Visit[] = [
-    {
-      id: 1,
-      ticket_code: "LAB-2026-0001",
-      customer_name: "Aarav Mehta",
-      customer_phone: "+91 98201 44120",
-      customer_email: "aarav.mehta@example.com",
-      visit_category: "Sample Collection (Walk-in)",
-      tests_required: ["Fasting Blood Sugar (FBS)", "HbA1c", "Lipid Profile"],
-      visit_reason: "Fasting morning walk-in blood draw.",
-      actions_taken: "Sample collected & barcoded, receipt issued, 6 PM report ETA shared.",
-      handled_by: "Priya S.",
-      followup_required: true,
-      followup_status: "pending",
-      assigned_executive: null,
-      call_attempts: 0,
-      last_called_at: null,
-      customer_feedback: null,
-      satisfaction_rating: null,
-      marketing_interest: "none",
-      marketing_notes: null,
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: 2,
-      ticket_code: "LAB-2026-0002",
-      customer_name: "Sneha Kulkarni",
-      customer_phone: "+91 97654 22019",
-      customer_email: "sneha.k@example.com",
-      visit_category: "Health Package / Screening",
-      tests_required: ["Full Body Preventive Package", "Vitamin D (25-OH)"],
-      visit_reason: "Booked preventive screening panel.",
-      actions_taken:
-        "Completed registration, applied package discount, collected blood & urine samples.",
-      handled_by: "Rohan K.",
-      followup_required: true,
-      followup_status: "completed",
-      assigned_executive: "Neha Verma",
-      call_attempts: 1,
-      last_called_at: now,
-      customer_feedback:
-        "Painless blood draw and clean waiting area. Received digital report on time.",
-      satisfaction_rating: 5,
-      marketing_interest: "hot",
-      marketing_notes:
-        "Interested in booking the Annual Family Preventive Package for 3 family members next month.",
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: 3,
-      ticket_code: "LAB-2026-0003",
-      customer_name: "Vikram Joshi",
-      customer_phone: "+91 98112 77341",
-      customer_email: null,
-      visit_category: "Billing & Package Pricing",
-      tests_required: ["Vitamin D (25-OH)", "Vitamin B12", "Thyroid Profile (T3, T4, TSH)"],
-      visit_reason: "Requested rate card for vitamin & thyroid tests.",
-      actions_taken: "Shared package pricing brochure and fasting instructions.",
-      handled_by: "Priya S.",
-      followup_required: false,
-      followup_status: "not_required",
-      assigned_executive: null,
-      call_attempts: 0,
-      last_called_at: null,
-      customer_feedback: null,
-      satisfaction_rating: null,
-      marketing_interest: "none",
-      marketing_notes: null,
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: 4,
-      ticket_code: "LAB-2026-0004",
-      customer_name: "Meera Nair",
-      customer_phone: "+91 99001 55318",
-      customer_email: "meera.nair@example.com",
-      visit_category: "Home Sample Collection",
-      tests_required: ["CBC (Complete Blood Count)", "Kidney Function Test (KFT)"],
-      visit_reason: "Morning home phlebotomist visit for elderly parent.",
-      actions_taken: "Confirmed 7:30 AM home collection slot and sent SMS confirmation.",
-      handled_by: "Amit D.",
-      followup_required: true,
-      followup_status: "scheduled",
-      assigned_executive: "Neha Verma",
-      call_attempts: 1,
-      last_called_at: now,
-      customer_feedback:
-        "Requested callback at 5 PM to confirm report delivery and phlebotomist experience.",
-      satisfaction_rating: null,
-      marketing_interest: "warm",
-      marketing_notes: "Interested in quarterly home-collection senior care subscription.",
-      created_at: now,
-      updated_at: now,
-    },
-  ];
-  saveVisits(samples);
-  return bsListVisits();
 }
 
 // --- Stats & Reports ---

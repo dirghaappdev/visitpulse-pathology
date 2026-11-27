@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { PhoneCall, Tag, Trash2, User, X } from "lucide-react";
+import { Lock, PhoneCall, Tag, Trash2, User, X } from "lucide-react";
+import { ADMIN_PIN } from "@/lib/adminPin";
 import { deleteVisit } from "@/lib/api";
 import type { Visit } from "@/lib/types";
 import { FollowUpBadge, MarketingBadge, RatingStars } from "./StatusBadges";
@@ -19,14 +20,29 @@ export function VisitDetailModal({
   onOpenFollowUp,
   onDeleted,
 }: VisitDetailModalProps) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletePin, setDeletePin] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  async function handleDelete() {
+  async function handleConfirmDelete(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = deletePin.trim();
+    if (cleaned !== ADMIN_PIN) {
+      setDeleteError("Incorrect admin PIN. Helpers cannot delete patient records.");
+      return;
+    }
+
     setDeleting(true);
+    setDeleteError(null);
     try {
-      await deleteVisit(visit.id);
+      await deleteVisit(visit.id, cleaned);
       onDeleted(visit.id);
       onClose();
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Could not delete patient record."
+      );
     } finally {
       setDeleting(false);
     }
@@ -147,17 +163,69 @@ export function VisitDetailModal({
               </div>
             </div>
           </div>
+
+          {confirmDelete && (
+            <form
+              onSubmit={handleConfirmDelete}
+              className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/70 p-4 dark:border-rose-800/70 dark:bg-rose-950/40"
+            >
+              <div className="flex items-center gap-2 text-xs font-semibold text-rose-900 dark:text-rose-200">
+                <Lock className="h-4 w-4" />
+                Admin PIN Required — Helpers cannot delete patient records
+              </div>
+              {deleteError && (
+                <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                  {deleteError}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoFocus
+                  required
+                  value={deletePin}
+                  onChange={(e) => {
+                    setDeletePin(e.target.value);
+                    if (deleteError) setDeleteError(null);
+                  }}
+                  placeholder="Enter admin PIN"
+                  className="flex-1 rounded-xl border border-rose-200 bg-white px-3 py-2 font-mono text-sm tracking-widest text-slate-900 outline-none focus:border-rose-500 dark:border-rose-800 dark:bg-slate-900 dark:text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    setDeletePin("");
+                    setDeleteError(null);
+                  }}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={deleting}
+                  className="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                >
+                  {deleting ? "Deleting..." : "Confirm Delete"}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
           <button
             type="button"
-            disabled={deleting}
-            onClick={handleDelete}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-60 dark:border-rose-800/70 dark:text-rose-300 dark:hover:bg-rose-950/60"
+            onClick={() => {
+              setConfirmDelete(true);
+              setDeleteError(null);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-800/70 dark:text-rose-300 dark:hover:bg-rose-950/60"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            {deleting ? "Deleting..." : "Delete Record"}
+            Admin Delete
           </button>
 
           <div className="flex items-center gap-2.5">

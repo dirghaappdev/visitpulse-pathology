@@ -12,7 +12,6 @@ import {
   bsListHandlers,
   bsListLabTests,
   bsListVisits,
-  bsSeedSampleVisits,
   bsUpdateFollowUp,
   bsUpdateHandler,
   bsUpdateLabTest,
@@ -104,7 +103,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /**
- * Check FastAPI health; if unreachable (e.g. static GitHub Pages without a hosted backend),
+ * Check backend server health; if unreachable (e.g. static GitHub Pages without a hosted backend),
  * gracefully switch into Browser Storage Mode so every feature works standalone.
  */
 export async function initConnection(): Promise<BackendMode> {
@@ -250,20 +249,16 @@ export async function updateFollowUp(visitId: number, payload: FollowUpPayload):
   });
 }
 
-export async function deleteVisit(visitId: number): Promise<void> {
+export async function deleteVisit(visitId: number, adminPin: string): Promise<void> {
   if (activeMode === "browser") {
-    bsDeleteVisit(visitId);
+    bsDeleteVisit(visitId, adminPin);
     return;
   }
   return request(`/api/visits/${visitId}`, {
     method: "DELETE",
-  });
-}
-
-export async function seedSampleVisits(): Promise<Visit[]> {
-  if (activeMode === "browser") return bsSeedSampleVisits();
-  return request("/api/seed", {
-    method: "POST",
+    headers: {
+      "X-Admin-Pin": adminPin.trim(),
+    },
   });
 }
 
