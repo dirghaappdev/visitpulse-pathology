@@ -21,6 +21,7 @@ export const PATHOLOGY_VISIT_CATEGORIES = [
 export const HANDLER_ROLES = [
   "Reception / Front Desk",
   "Phlebotomist",
+  "Lab Technician",
   "Follow-Up Executive",
   "Lab Manager",
 ] as const;
