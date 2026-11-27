@@ -23,14 +23,13 @@ import { FollowUpBadge, MarketingBadge, RatingStars } from "@/components/StatusB
 import { VisitDetailModal } from "@/components/VisitDetailModal";
 import { VisitIntakeForm } from "@/components/VisitIntakeForm";
 import {
+  checkHealth,
   downloadVisitsReportCsv,
   fetchHandlers,
   fetchLabTests,
   fetchStats,
   fetchVisits,
   getApiBaseUrl,
-  initConnection,
-  type BackendMode,
 } from "@/lib/api";
 import {
   PATHOLOGY_VISIT_CATEGORIES,
@@ -51,7 +50,7 @@ export default function HomePage() {
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [backendMode, setBackendMode] = useState<BackendMode | null>(null);
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Filters
@@ -98,8 +97,8 @@ export default function HomePage() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const mode = await initConnection();
-      setBackendMode(mode);
+      await checkHealth();
+      setApiOnline(true);
       const [visitsData, statsData, handlersData, testsData] = await Promise.all([
         fetchVisits(),
         fetchStats(),
@@ -111,10 +110,11 @@ export default function HomePage() {
       setHandlers(handlersData);
       setLabTests(testsData);
     } catch (err) {
+      setApiOnline(false);
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Unable to load VisitPulse data."
+          : "Unable to connect to the backend server."
       );
     } finally {
       setLoading(false);
@@ -198,32 +198,28 @@ export default function HomePage() {
               type="button"
               onClick={() => setSettingsTab("connection")}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-                backendMode === "api"
+                apiOnline
                   ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
-                  : backendMode === "browser"
-                  ? "border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-900/60"
+                  : apiOnline === false
+                  ? "border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/60"
                   : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
               }`}
-              title={
-                backendMode === "api"
-                  ? `Connected to server: ${getApiBaseUrl()}`
-                  : "Saving in this browser — click to connect a server URL"
-              }
+              title={`Server URL: ${getApiBaseUrl()}`}
             >
               <span
                 className={`h-2 w-2 rounded-full ${
-                  backendMode === "api"
+                  apiOnline
                     ? "bg-emerald-500"
-                    : backendMode === "browser"
-                    ? "bg-sky-500"
+                    : apiOnline === false
+                    ? "bg-rose-500"
                     : "bg-slate-400"
                 }`}
               />
-              {backendMode === null
-                ? "Connecting..."
-                : backendMode === "api"
+              {apiOnline === null
+                ? "Checking Server..."
+                : apiOnline
                 ? "Server Connected"
-                : "Browser Mode"}
+                : "Server Offline"}
             </button>
 
             <button
@@ -269,24 +265,51 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-        {errorMsg && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-900 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-200">
-            <div className="flex items-start gap-3">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
-              <p className="text-xs font-medium">{errorMsg}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSettingsTab("connection")}
-              className="rounded-xl bg-rose-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-800"
-            >
-              Configure API URL
-            </button>
+        {apiOnline === null && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-xs dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+            Connecting to server...
           </div>
         )}
 
-        {/* KPI Cards */}
-        <StatsCards stats={stats} />
+        {apiOnline === false && (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-5 text-sm text-rose-900 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-200">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
+              <div>
+                <p className="font-semibold">
+                  Cannot reach backend server at{" "}
+                  <code className="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-xs dark:bg-rose-900/70">
+                    {getApiBaseUrl()}
+                  </code>
+                </p>
+                <p className="mt-1 text-xs text-rose-700 dark:text-rose-300">
+                  {errorMsg} — Check that the server is running or configure the URL in Settings.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={loadAll}
+                className="rounded-xl border border-rose-300 bg-white px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-700 dark:bg-slate-900 dark:text-rose-200"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsTab("connection")}
+                className="rounded-xl bg-rose-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-800"
+              >
+                Configure Server URL
+              </button>
+            </div>
+          </div>
+        )}
+
+        {apiOnline === true && (
+          <>
+            {/* KPI Cards */}
+            <StatsCards stats={stats} />
 
         {/* Navigation Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
@@ -725,6 +748,8 @@ export default function HomePage() {
               </div>
             </div>
           </div>
+        )}
+          </>
         )}
       </main>
 

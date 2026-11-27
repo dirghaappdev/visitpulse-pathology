@@ -25,11 +25,9 @@ import {
   downloadSummaryReportCsv,
   downloadVisitsReportCsv,
   fetchReportsSummary,
-  getActiveMode,
   getApiBaseUrl,
   getDefaultApiUrl,
   setApiBaseUrl,
-  setPreferredMode,
   updateHandler,
   updateLabTest,
 } from "@/lib/api";
@@ -206,7 +204,6 @@ export function AdminSettingsModal({
   function handleSaveApi(e: React.FormEvent) {
     e.preventDefault();
     setApiBaseUrl(apiUrl);
-    setPreferredMode("auto");
     onApiSaved();
     onClose();
   }
@@ -215,13 +212,6 @@ export function AdminSettingsModal({
     const def = getDefaultApiUrl();
     setApiUrl(def);
     setApiBaseUrl("");
-    setPreferredMode("auto");
-    onApiSaved();
-    onClose();
-  }
-
-  function handleUseBrowserMode() {
-    setPreferredMode("browser");
     onApiSaved();
     onClose();
   }
@@ -869,15 +859,6 @@ export function AdminSettingsModal({
           {/* TAB 4: SERVER CONNECTION */}
           {tab === "connection" && (
             <form onSubmit={handleSaveApi} className="max-w-lg space-y-4">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
-                Current storage mode:{" "}
-                <span className="font-bold text-slate-900 dark:text-slate-100">
-                  {getActiveMode() === "api"
-                    ? "Cloud / Local Server"
-                    : "Browser Storage Mode (This browser only)"}
-                </span>
-              </div>
-
               <div>
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
                   Backend Server URL
@@ -899,28 +880,19 @@ export function AdminSettingsModal({
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleResetApi}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                  >
-                    Reset to default
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleUseBrowserMode}
-                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
-                  >
-                    Use Browser Storage Mode
-                  </button>
-                </div>
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="button"
+                  onClick={handleResetApi}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                >
+                  Reset to default
+                </button>
                 <button
                   type="submit"
                   className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
                 >
-                  Save & Connect
+                  Save & Reconnect
                 </button>
               </div>
             </form>
