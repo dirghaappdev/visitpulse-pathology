@@ -16,7 +16,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { ADMIN_PIN } from "@/lib/adminPin";
+import { isValidAdminPin } from "@/lib/adminPin";
 import {
   createHandler,
   createLabTest,
@@ -94,7 +94,7 @@ export function AdminSettingsModal({
 
   function handleUnlock(e: React.FormEvent) {
     e.preventDefault();
-    if (pinInput.trim() === ADMIN_PIN) {
+    if (isValidAdminPin(pinInput)) {
       setUnlocked(true);
       setPinError(null);
       setPinInput("");

@@ -1,10 +1,11 @@
+from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
-from app.main import PATHOLOGY_CATEGORIES, app
+from app.main import PATHOLOGY_CATEGORIES, app, get_expected_admin_pin
 
 SQLALCHEMY_TEST_URL = "sqlite:///:memory:"
 engine = create_engine(
@@ -196,10 +197,17 @@ def test_delete_patient_record_requires_admin_pin():
     )
     assert (
         client.delete(
-            f"/api/visits/{visit_id}", headers={"X-Admin-Pin": "323211"}
+            f"/api/visits/{visit_id}", headers={"X-Admin-Pin": get_expected_admin_pin()}
         ).status_code
         == 204
     )
+
+
+def test_dynamic_daily_admin_pin_format():
+    ist = timezone(timedelta(hours=5, minutes=30))
+    assert get_expected_admin_pin(datetime(2026, 11, 27, 17, 55, tzinfo=ist)) == "278127"
+    assert get_expected_admin_pin(datetime(2026, 11, 28, 9, 0, tzinfo=ist)) == "278128"
+    assert get_expected_admin_pin(datetime(2026, 12, 1, 0, 15, tzinfo=ist)) == "278101"
 
 
 def test_marketing_tips_from_tests_and_past_history():

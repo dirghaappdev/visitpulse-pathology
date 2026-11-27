@@ -2,7 +2,7 @@ import csv
 import io
 import os
 import re
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -999,7 +999,18 @@ def log_followup(visit_id: int, payload: FollowUpUpdate, db: Session = Depends(g
     return visit
 
 
-ADMIN_PIN = os.getenv("ADMIN_PIN", "323211")
+ADMIN_PIN_PREFIX = os.getenv("ADMIN_PIN_PREFIX", "2781")
+ADMIN_PIN_TZ_OFFSET_MINUTES = int(os.getenv("ADMIN_PIN_TZ_OFFSET_MINUTES", "330"))
+
+
+def get_expected_admin_pin(now: datetime | None = None) -> str:
+    """Return dynamic daily Admin PIN ('2781' + DD in lab timezone, default +05:30)."""
+    override = os.getenv("ADMIN_PIN", "").strip()
+    if override:
+        return override
+    tz = timezone(timedelta(minutes=ADMIN_PIN_TZ_OFFSET_MINUTES))
+    current = now.astimezone(tz) if now else datetime.now(tz)
+    return f"{ADMIN_PIN_PREFIX}{current.day:02d}"
 
 
 @app.delete("/api/visits/{visit_id}", status_code=204)
@@ -1008,7 +1019,7 @@ def delete_visit(
     x_admin_pin: str | None = Header(default=None, alias="X-Admin-Pin"),
     db: Session = Depends(get_db),
 ):
-    if (x_admin_pin or "").strip() != ADMIN_PIN:
+    if (x_admin_pin or "").strip() != get_expected_admin_pin():
         raise HTTPException(
             status_code=403,
             detail="Admin PIN required. Helpers are not allowed to delete patient records.",

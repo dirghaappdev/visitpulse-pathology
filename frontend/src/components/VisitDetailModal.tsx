@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Lock, MessageSquareText, PhoneCall, Tag, Trash2, User, X } from "lucide-react";
-import { ADMIN_PIN } from "@/lib/adminPin";
+import { isValidAdminPin } from "@/lib/adminPin";
 import { deleteVisit } from "@/lib/api";
 import type { Visit } from "@/lib/types";
 import { FollowUpBadge, MarketingBadge, RatingStars } from "./StatusBadges";
@@ -28,7 +28,7 @@ export function VisitDetailModal({
   async function handleConfirmDelete(e: React.FormEvent) {
     e.preventDefault();
     const cleaned = deletePin.trim();
-    if (cleaned !== ADMIN_PIN) {
+    if (!isValidAdminPin(cleaned)) {
       setDeleteError("Incorrect admin PIN. Helpers cannot delete patient records.");
       return;
     }
