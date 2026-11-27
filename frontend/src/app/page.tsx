@@ -178,26 +178,26 @@ export default function HomePage() {
     <div className="min-h-screen bg-[#f4f6fb] text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-6 sm:py-3.5">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs sm:h-10 sm:w-10">
               <Microscope className="h-5 w-5" />
             </div>
             <div>
               <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-lg">
                 LIFE-SPAN
               </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
                 Pathology Lab Visit Tracker & Executive Follow-Up Hub
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setSettingsTab("connection")}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition sm:px-3 ${
                 apiOnline
                   ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
                   : apiOnline === false
@@ -215,20 +215,26 @@ export default function HomePage() {
                     : "bg-slate-400"
                 }`}
               />
-              {apiOnline === null
-                ? "Checking Server..."
-                : apiOnline
-                ? "Server Connected"
-                : "Server Offline"}
+              <span className="sm:hidden">
+                {apiOnline === null ? "..." : apiOnline ? "Live" : "Offline"}
+              </span>
+              <span className="hidden sm:inline">
+                {apiOnline === null
+                  ? "Checking Server..."
+                  : apiOnline
+                  ? "Server Connected"
+                  : "Server Offline"}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => downloadVisitsReportCsv("all")}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:px-3"
+              title="Export CSV"
             >
               <Download className="h-3.5 w-3.5" />
-              Export CSV
+              <span className="hidden sm:inline">Export CSV</span>
             </button>
 
             <button
@@ -245,7 +251,7 @@ export default function HomePage() {
               onClick={toggleTheme}
               aria-label={darkMode ? "Switch to light theme" : "Switch to dark theme"}
               title={darkMode ? "Switch to light theme" : "Switch to dark theme"}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700 sm:px-2.5"
             >
               {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               <span className="hidden md:inline">{darkMode ? "Light" : "Dark"}</span>
@@ -254,7 +260,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => setSettingsTab("handlers")}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 dark:border-indigo-500/40 dark:bg-indigo-600 dark:hover:bg-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-900 p-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 dark:border-indigo-500/40 dark:bg-indigo-600 dark:hover:bg-indigo-500 sm:px-3"
               title="Admin Settings: Manage Handlers, Tests & Pull Reports"
             >
               <Settings className="h-4 w-4" />
@@ -307,64 +313,73 @@ export default function HomePage() {
         )}
 
         {apiOnline === true && (
-          <>
-            {/* KPI Cards */}
-            <StatsCards stats={stats} />
-
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab("intake")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
-                activeTab === "intake"
-                  ? "bg-slate-900 text-white shadow-xs dark:bg-indigo-600"
-                  : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-              }`}
+          <div className="flex flex-col gap-5">
+            {/* Segmented Navigation Tabs (single-row on phone & desktop) */}
+            <nav
+              aria-label="Workspace sections"
+              className="order-1 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200/90 bg-slate-200/70 p-1 dark:border-slate-800 dark:bg-slate-900 sm:inline-flex sm:w-fit"
             >
-              <ClipboardPlus className="h-4 w-4" />
-              Front-Desk Intake
-            </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("intake")}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition sm:px-4 sm:py-2.5 sm:text-sm ${
+                  activeTab === "intake"
+                    ? "bg-white text-slate-900 shadow-xs dark:bg-indigo-600 dark:text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                }`}
+              >
+                <ClipboardPlus className="h-4 w-4 shrink-0" />
+                <span className="sm:hidden">Intake</span>
+                <span className="hidden sm:inline">Front-Desk Intake</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab("executive")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
-                activeTab === "executive"
-                  ? "bg-indigo-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-              }`}
-            >
-              <PhoneCall className="h-4 w-4" />
-              Executive Call Queue
-              {pendingCount > 0 && (
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-bold ${
-                    activeTab === "executive"
-                      ? "bg-white text-indigo-700"
-                      : "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300"
-                  }`}
-                >
-                  {pendingCount}
-                </span>
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("executive")}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition sm:px-4 sm:py-2.5 sm:text-sm ${
+                  activeTab === "executive"
+                    ? "bg-white text-indigo-700 shadow-xs dark:bg-indigo-600 dark:text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                }`}
+              >
+                <PhoneCall className="h-4 w-4 shrink-0" />
+                <span className="sm:hidden">Calls</span>
+                <span className="hidden sm:inline">Executive Call Queue</span>
+                {pendingCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none ${
+                      activeTab === "executive"
+                        ? "bg-indigo-100 text-indigo-700 dark:bg-white dark:text-indigo-700"
+                        : "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300"
+                    }`}
+                  >
+                    {pendingCount}
+                  </span>
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab("records")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
-                activeTab === "records"
-                  ? "bg-slate-900 text-white shadow-xs dark:bg-indigo-600"
-                  : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-              }`}
-            >
-              <ListFilter className="h-4 w-4" />
-              All Lab Visits ({visits.length})
-            </button>
-          </div>
-        </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("records")}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition sm:px-4 sm:py-2.5 sm:text-sm ${
+                  activeTab === "records"
+                    ? "bg-white text-slate-900 shadow-xs dark:bg-indigo-600 dark:text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                }`}
+              >
+                <ListFilter className="h-4 w-4 shrink-0" />
+                <span className="sm:hidden">Visits ({visits.length})</span>
+                <span className="hidden sm:inline">All Lab Visits ({visits.length})</span>
+              </button>
+            </nav>
+
+            {/* Read-only Summary Strip (below content on mobile, below tabs on desktop) */}
+            <div className="order-3 lg:order-2">
+              <StatsCards stats={stats} />
+            </div>
+
+            {/* Active Tab Workspace */}
+            <div className="order-2 lg:order-3">
 
         {/* TAB 1: Front Desk Intake */}
         {activeTab === "intake" && (
@@ -749,7 +764,8 @@ export default function HomePage() {
             </div>
           </div>
         )}
-          </>
+            </div>
+          </div>
         )}
       </main>
 
