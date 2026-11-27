@@ -185,10 +185,10 @@ export default function HomePage() {
             </div>
             <div>
               <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-lg">
-                VisitPulse Pathology
+                LIFE-SPAN
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Lab Reception Visit Tracker & Executive Follow-Up Hub
+                Pathology Lab Visit Tracker & Executive Follow-Up Hub
               </p>
             </div>
           </div>
